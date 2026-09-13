@@ -1,0 +1,6 @@
+{
+  "name": "Nexo Music",
+  "description": "A customized music player replicating a specific UI with auto-sync and manual add features.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
