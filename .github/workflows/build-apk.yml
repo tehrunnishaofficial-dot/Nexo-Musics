@@ -7,6 +7,9 @@ on:
     branches: [ "**" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build APK
@@ -40,12 +43,33 @@ jobs:
           chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Upload Debug APK
+      - name: Prepare APK Artifact
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Nexo-Music.apk
+
+      - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Nexo-Music-Debug-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Nexo-Music-APK
+          path: Nexo-Music.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish Release (Direct APK Download)
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        uses: softprops/action-gh-release@v2
+        continue-on-error: true
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Nexo Music v1.0 (Build ${{ github.run_number }})
+          body: |
+            ## Nexo Music App
+            Direct APK download for Android.
+            Download `Nexo-Music.apk` below and install it directly on your phone!
+          draft: false
+          prerelease: false
+          files: Nexo-Music.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
