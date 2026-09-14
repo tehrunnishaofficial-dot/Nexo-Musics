@@ -33,6 +33,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -41,6 +42,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -56,6 +59,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
@@ -65,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -72,6 +77,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -161,6 +171,9 @@ interface MusicDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMoodSongCrossRef(crossRef: MoodSongCrossRef)
 
+    @Query("DELETE FROM MoodSongCrossRef WHERE moodId = :moodId AND songId = :songId")
+    suspend fun deleteMoodSongCrossRef(moodId: Long, songId: Long)
+
     @Query("SELECT songs.* FROM songs INNER JOIN MoodSongCrossRef ON songs.id = MoodSongCrossRef.songId WHERE MoodSongCrossRef.moodId = :moodId ORDER BY songs.isPinned DESC, songs.id DESC")
     fun getSongsForMood(moodId: Long): Flow<List<SongEntity>>
 }
@@ -187,244 +200,65 @@ data class NexoTheme(
     val backgroundBrush: Brush? = null,
     val cardBrush: Brush? = null,
     val cardColor: Color = SurfaceLight,
-    val cardBorderColor: Color = Color(0xFFEEEEEE),
+    val cardBorderColor: Color = Color.White.copy(alpha = 0.85f),
     val primaryColor: Color = RedPrimary,
     val textColor: Color = TextDark,
     val secondaryTextColor: Color = TextGrey,
-    val searchBarColor: Color = Color(0xFFF3F4F6),
-    val playerBackground: Color = Color.White,
+    val searchBarColor: Color = Color.White.copy(alpha = 0.75f),
+    val playerBackground: Color = Color.White.copy(alpha = 0.90f),
     val playerBrush: Brush? = null,
     val previewGradient: List<Color>
 )
 
-val AllAppThemes = listOf(
-    // 1. Red & White (Default Solid Theme - Zero Glassmorphism)
-    NexoTheme(
-        id = "red_white",
-        name = "Red & White",
-        isGradient = false,
-        backgroundBrush = null,
-        cardColor = SurfaceLight,
-        cardBrush = null,
-        cardBorderColor = Color(0xFFEEEEEE),
-        primaryColor = RedPrimary,
-        textColor = TextDark,
-        secondaryTextColor = TextGrey,
-        searchBarColor = Color(0xFFF3F4F6),
-        playerBackground = Color.White,
-        playerBrush = null,
-        previewGradient = listOf(RedPrimary, Color(0xFFFFFFFF))
-    ),
-    // 2. Rose Blossom (Screenshot 1: Soft Dusty Rose & Pink Gradient)
-    NexoTheme(
-        id = "rose_blossom",
-        name = "Rose Blossom",
-        isGradient = true,
-        backgroundBrush = Brush.verticalGradient(
-            listOf(Color(0xFFE5A0AC), Color(0xFFE5A9B4), Color(0xFFD58A9D), Color(0xFFCA7C90))
-        ),
-        cardColor = Color(0xFFE8ADB8).copy(alpha = 0.85f),
-        cardBorderColor = Color.White.copy(alpha = 0.45f),
-        primaryColor = Color(0xFFE0667C),
-        textColor = Color.White,
-        secondaryTextColor = Color.White.copy(alpha = 0.75f),
-        searchBarColor = Color(0xFFECAEB9).copy(alpha = 0.65f),
-        playerBackground = Color(0xFFE39CAE).copy(alpha = 0.94f),
-        playerBrush = Brush.verticalGradient(
-            listOf(Color(0xFFE8A4B4).copy(alpha = 0.95f), Color(0xFFD4899E).copy(alpha = 0.98f))
-        ),
-        previewGradient = listOf(Color(0xFFE5A0AC), Color(0xFFD58A9D))
-    ),
-    // 3. Sunset Glow (Amber Peach to Neon Pink Gradient)
-    NexoTheme(
-        id = "sunset_glow",
-        name = "Sunset Glow",
-        isGradient = true,
-        backgroundBrush = Brush.verticalGradient(
-            listOf(Color(0xFFFDB558), Color(0xFFF78C6F), Color(0xFFF06B92), Color(0xFFE74FA2))
-        ),
-        cardColor = Color(0xFFF6868B).copy(alpha = 0.85f),
-        cardBrush = null,
-        cardBorderColor = Color.White.copy(alpha = 0.50f),
-        primaryColor = Color(0xFFFF3366),
-        textColor = Color.White,
-        secondaryTextColor = Color.White.copy(alpha = 0.8f),
-        searchBarColor = Color(0xFFF99D78).copy(alpha = 0.65f),
-        playerBackground = Color(0xFFE74FA2).copy(alpha = 0.95f),
-        playerBrush = Brush.verticalGradient(
-            listOf(Color(0xFFF47B80).copy(alpha = 0.95f), Color(0xFFE44C99).copy(alpha = 0.98f))
-        ),
-        previewGradient = listOf(Color(0xFFFDB558), Color(0xFFE74FA2))
-    ),
-    // 4. Cyber Emerald (Screenshot 3: Vibrant Cyan-Teal to Neon Emerald Green)
-    NexoTheme(
-        id = "cyber_emerald",
-        name = "Cyber Emerald",
-        isGradient = true,
-        backgroundBrush = Brush.verticalGradient(
-            listOf(Color(0xFF00CFB6), Color(0xFF00C36D), Color(0xFF00B342), Color(0xFF009F36))
-        ),
-        cardColor = Color(0xFF00D860).copy(alpha = 0.88f),
-        cardBorderColor = Color.White.copy(alpha = 0.5f),
-        primaryColor = Color(0xFF00E676),
-        textColor = Color.White,
-        secondaryTextColor = Color.White.copy(alpha = 0.8f),
-        searchBarColor = Color(0xFF00BFA5).copy(alpha = 0.55f),
-        playerBackground = Color(0xFF00B74A).copy(alpha = 0.95f),
-        playerBrush = Brush.verticalGradient(
-            listOf(Color(0xFF00C65A).copy(alpha = 0.95f), Color(0xFF00A33B).copy(alpha = 0.98f))
-        ),
-        previewGradient = listOf(Color(0xFF00CFB6), Color(0xFF00B342))
-    ),
-    // 5. Midnight OLED (Pure AMOLED Black)
-    NexoTheme(
-        id = "midnight_oled",
-        name = "Midnight OLED",
-        isGradient = true,
-        backgroundBrush = Brush.verticalGradient(
-            listOf(Color(0xFF000000), Color(0xFF080D1A), Color(0xFF020408))
-        ),
-        cardColor = Color(0xFF0E1526),
-        cardBorderColor = Color(0xFF1E293B),
-        primaryColor = Color(0xFF38BDF8),
-        textColor = Color(0xFFF8FAFC),
-        secondaryTextColor = Color(0xFF94A3B8),
-        searchBarColor = Color(0xFF11192C),
-        playerBackground = Color(0xFF080C17),
-        previewGradient = listOf(Color(0xFF000000), Color(0xFF38BDF8))
-    ),
-    // 6. Lavender Dream (Pastel Violet to Indigo)
-    NexoTheme(
-        id = "lavender_dream",
-        name = "Lavender Dream",
-        isGradient = true,
-        backgroundBrush = Brush.verticalGradient(
-            listOf(Color(0xFFA78BFA), Color(0xFF8B5CF6), Color(0xFF6D28D9))
-        ),
-        cardColor = Color(0xFF9F75FF).copy(alpha = 0.82f),
-        cardBorderColor = Color.White.copy(alpha = 0.45f),
-        primaryColor = Color(0xFFF472B6),
-        textColor = Color.White,
-        secondaryTextColor = Color.White.copy(alpha = 0.8f),
-        searchBarColor = Color(0xFF9361FF).copy(alpha = 0.65f),
-        playerBackground = Color(0xFF7C3AED).copy(alpha = 0.94f),
-        previewGradient = listOf(Color(0xFFA78BFA), Color(0xFF6D28D9))
-    ),
-    // 7. Ocean Horizon (Azure to Deep Blue)
-    NexoTheme(
-        id = "ocean_horizon",
-        name = "Ocean Horizon",
-        isGradient = true,
-        backgroundBrush = Brush.verticalGradient(
-            listOf(Color(0xFF0284C7), Color(0xFF0369A1), Color(0xFF075985))
-        ),
-        cardColor = Color(0xFF0EA5E9).copy(alpha = 0.80f),
-        cardBorderColor = Color.White.copy(alpha = 0.45f),
-        primaryColor = Color(0xFF38BDF8),
-        textColor = Color.White,
-        secondaryTextColor = Color.White.copy(alpha = 0.8f),
-        searchBarColor = Color(0xFF0284C7).copy(alpha = 0.65f),
-        playerBackground = Color(0xFF0369A1).copy(alpha = 0.94f),
-        previewGradient = listOf(Color(0xFF0284C7), Color(0xFF075985))
-    ),
-    // 8. Cherry Velvet (Deep Crimson to Burgundy)
-    NexoTheme(
-        id = "cherry_velvet",
-        name = "Cherry Velvet",
-        isGradient = true,
-        backgroundBrush = Brush.verticalGradient(
-            listOf(Color(0xFF9F1239), Color(0xFF881337), Color(0xFF4C0519))
-        ),
-        cardColor = Color(0xFFBE123C).copy(alpha = 0.80f),
-        cardBorderColor = Color.White.copy(alpha = 0.4f),
-        primaryColor = Color(0xFFFB7185),
-        textColor = Color.White,
-        secondaryTextColor = Color.White.copy(alpha = 0.8f),
-        searchBarColor = Color(0xFF9F1239).copy(alpha = 0.65f),
-        playerBackground = Color(0xFF881337).copy(alpha = 0.94f),
-        previewGradient = listOf(Color(0xFF9F1239), Color(0xFF4C0519))
-    ),
-    // 9. Champagne Gold (Luxury Obsidian & Gold)
-    NexoTheme(
-        id = "champagne_gold",
-        name = "Champagne Gold",
-        isGradient = true,
-        backgroundBrush = Brush.verticalGradient(
-            listOf(Color(0xFF231F1A), Color(0xFF181512), Color(0xFF0F0D0B))
-        ),
-        cardColor = Color(0xFF2E2922),
-        cardBorderColor = Color(0xFFD4AF37).copy(alpha = 0.45f),
-        primaryColor = Color(0xFFF59E0B),
-        textColor = Color(0xFFFEF3C7),
-        secondaryTextColor = Color(0xFFD4AF37).copy(alpha = 0.8f),
-        searchBarColor = Color(0xFF2E2922),
-        playerBackground = Color(0xFF1B1713),
-        previewGradient = listOf(Color(0xFF231F1A), Color(0xFFF59E0B))
-    ),
-    // 10. Mint Aura (Calm Mint & Forest Sage)
-    NexoTheme(
-        id = "mint_aura",
-        name = "Mint Aura",
-        isGradient = true,
-        backgroundBrush = Brush.verticalGradient(
-            listOf(Color(0xFF6EE7B7), Color(0xFF34D399), Color(0xFF059669))
-        ),
-        cardColor = Color(0xFF10B981).copy(alpha = 0.80f),
-        cardBorderColor = Color.White.copy(alpha = 0.45f),
-        primaryColor = Color(0xFF047857),
-        textColor = Color.White,
-        secondaryTextColor = Color.White.copy(alpha = 0.85f),
-        searchBarColor = Color(0xFF34D399).copy(alpha = 0.65f),
-        playerBackground = Color(0xFF059669).copy(alpha = 0.94f),
-        previewGradient = listOf(Color(0xFF6EE7B7), Color(0xFF059669))
-    ),
-    // 11. Cyberpunk Synth (Neon Violet & Hot Pink)
-    NexoTheme(
-        id = "cyberpunk_synth",
-        name = "Cyberpunk Synth",
-        isGradient = true,
-        backgroundBrush = Brush.verticalGradient(
-            listOf(Color(0xFF4338CA), Color(0xFF6D28D9), Color(0xFFBE185D))
-        ),
-        cardColor = Color(0xFF7C3AED).copy(alpha = 0.80f),
-        cardBorderColor = Color(0xFFF43F5E).copy(alpha = 0.6f),
-        primaryColor = Color(0xFFF43F5E),
-        textColor = Color.White,
-        secondaryTextColor = Color.White.copy(alpha = 0.8f),
-        searchBarColor = Color(0xFF6D28D9).copy(alpha = 0.65f),
-        playerBackground = Color(0xFF5B21B6).copy(alpha = 0.94f),
-        previewGradient = listOf(Color(0xFF4338CA), Color(0xFFBE185D))
-    ),
-    // 12. Royal Amethyst (Imperial Purple to Indigo)
-    NexoTheme(
-        id = "royal_amethyst",
-        name = "Royal Amethyst",
-        isGradient = true,
-        backgroundBrush = Brush.verticalGradient(
-            listOf(Color(0xFF581C87), Color(0xFF3B0764), Color(0xFF1E1B4B))
-        ),
-        cardColor = Color(0xFF6B21A8).copy(alpha = 0.80f),
-        cardBorderColor = Color.White.copy(alpha = 0.4f),
-        primaryColor = Color(0xFFC084FC),
-        textColor = Color.White,
-        secondaryTextColor = Color.White.copy(alpha = 0.8f),
-        searchBarColor = Color(0xFF581C87).copy(alpha = 0.65f),
-        playerBackground = Color(0xFF3B0764).copy(alpha = 0.94f),
-        previewGradient = listOf(Color(0xFF581C87), Color(0xFF1E1B4B))
+val FrostedGlassLightBrush = Brush.verticalGradient(
+    listOf(
+        Color(0xFFE4E7F2), // Soft pastel ambient glow (IMG_1189)
+        Color(0xFFEDEAF4),
+        Color(0xFFF4F1F7),
+        Color(0xFFEAF0F8)
     )
 )
 
-fun getAppTheme(id: String): NexoTheme {
-    return AllAppThemes.find { it.id == id } ?: AllAppThemes[0]
+val FrostedGlassDarkBrush = Brush.verticalGradient(
+    listOf(
+        Color(0xFF10121B),
+        Color(0xFF161522),
+        Color(0xFF11131E)
+    )
+)
+
+// Single Default Theme based on IMG_1188, IMG_1189, IMG_1190
+val FrostedGlassTheme = NexoTheme(
+    id = "frosted_glass",
+    name = "Frosted Glassmorphism",
+    isGradient = false,
+    backgroundBrush = FrostedGlassLightBrush,
+    cardColor = Color.White.copy(alpha = 0.82f),
+    cardBorderColor = Color.White.copy(alpha = 0.90f),
+    primaryColor = Color(0xFF007AFF), // iOS Vibrant Blue
+    textColor = Color(0xFF1C1C1E),
+    secondaryTextColor = Color(0xFF8E8E93),
+    searchBarColor = Color.White.copy(alpha = 0.75f),
+    playerBackground = Color.White.copy(alpha = 0.92f),
+    playerBrush = Brush.verticalGradient(
+        listOf(Color.White.copy(alpha = 0.95f), Color(0xFFF2F2F7).copy(alpha = 0.95f))
+    ),
+    previewGradient = listOf(Color(0xFFE4E7F2), Color(0xFFF4F1F7))
+)
+
+val AllAppThemes = listOf(FrostedGlassTheme)
+
+fun getAppTheme(id: String = "frosted_glass"): NexoTheme {
+    return FrostedGlassTheme
 }
 
 val ThemeColors = listOf(
-    RedPrimary,            // Nexo Red
-    Color(0xFF3B82F6),     // Ocean Blue
-    Color(0xFF10B981),     // Emerald Green
-    Color(0xFF8B5CF6),     // Purple Violet
-    Color(0xFFF59E0B),     // Sunset Amber
-    Color(0xFFEC4899),     // Neon Pink
+    Color(0xFF007AFF),     // iOS Vibrant Blue
+    Color(0xFFFF2D55),     // Rose Red / Pink
+    Color(0xFFAF52DE),     // Royal Purple
+    Color(0xFF34C759),     // Mint Green
+    Color(0xFFFF9500),     // Sunset Orange
+    Color(0xFF5856D6),     // Indigo Violet
     Color(0xFF06B6D4)      // Cyan Teal
 )
 
@@ -773,12 +607,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     var searchQuery by mutableStateOf("")
     
     var showFavoritesPage by mutableStateOf(false)
+    var selectedMoodDetail by mutableStateOf<MoodEntity?>(null)
     var showFullScreenPlayer by mutableStateOf(false)
     var isSyncing by mutableStateOf(false)
     var sleepTimerLeft by mutableStateOf(0)
     private var sleepTimerJob: Job? = null
     
-    var currentThemeId by mutableStateOf("rose_blossom")
+    var currentThemeId by mutableStateOf("frosted_glass")
     var showThemeToast by mutableStateOf(false)
     var themeToastMessage by mutableStateOf("Theme Applied!")
     private var toastJob: Job? = null
@@ -787,7 +622,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         AudioController.initContext(application)
         
         // Load Prefs
-        currentThemeId = prefs.getString("current_theme_id", "rose_blossom") ?: "rose_blossom"
+        currentThemeId = prefs.getString("current_theme_id", "frosted_glass") ?: "frosted_glass"
         isDarkMode = prefs.getBoolean("dark_mode", false) // Red & White default
         AudioController.volume.value = prefs.getFloat("volume", 1.0f) // 100% default
         volumeStep = prefs.getFloat("volume_step", 0.05f)
@@ -847,15 +682,15 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val theme = getAppTheme(themeId)
         primaryColor = theme.primaryColor
         savePrefs()
-        triggerThemeToast(if (themeId == "red_white") "Red & White Applied!" else "${theme.name} Applied!")
+        triggerThemeToast("Frosted Glass Theme Applied!")
     }
 
     fun resetTheme() {
-        currentThemeId = "rose_blossom"
+        currentThemeId = "frosted_glass"
         isDarkMode = false
-        primaryColor = RedPrimary
+        primaryColor = Color(0xFF007AFF)
         savePrefs()
-        triggerThemeToast("Theme Reset to Red & White!")
+        triggerThemeToast("Frosted Glass Theme Applied!")
     }
 
     fun savePrefs() {
@@ -912,9 +747,25 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
     
     fun addMood(name: String) { viewModelScope.launch { if (name.isNotBlank()) dao.insertMood(MoodEntity(name = name)) } }
-    fun deleteMood(mood: MoodEntity) { viewModelScope.launch { dao.deleteMood(mood) } }
-    fun updateMood(mood: MoodEntity) { viewModelScope.launch { dao.updateMood(mood) } }
+    fun deleteMood(mood: MoodEntity) {
+        viewModelScope.launch {
+            if (selectedMoodDetail?.id == mood.id) {
+                selectedMoodDetail = null
+            }
+            dao.deleteMood(mood)
+        }
+    }
+    fun updateMood(mood: MoodEntity) {
+        viewModelScope.launch {
+            if (selectedMoodDetail?.id == mood.id) {
+                selectedMoodDetail = mood
+            }
+            dao.updateMood(mood)
+        }
+    }
     fun addSongToMood(songId: Long, moodId: Long) { viewModelScope.launch { dao.insertMoodSongCrossRef(MoodSongCrossRef(moodId, songId)) } }
+    fun removeSongFromMood(songId: Long, moodId: Long) { viewModelScope.launch { dao.deleteMoodSongCrossRef(moodId, songId) } }
+    fun getSongsForMood(moodId: Long): Flow<List<SongEntity>> = dao.getSongsForMood(moodId)
     suspend fun getSongsForMoodSync(moodId: Long): List<SongEntity> = dao.getSongsForMood(moodId).first()
 
     fun autoSync(context: Context) {
@@ -985,48 +836,315 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// ==========================================================
+// GLASSMORPHISM UI COMPONENTS (IMG_1188, IMG_1189, IMG_1190)
+// ==========================================================
+
+/**
+ * Circular Frosted Glass Button (IMG_1189)
+ * Circular button with translucent frosted glass fill and crisp border.
+ */
+@Composable
+fun GlassCircleButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 40.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 22.dp,
+    tint: Color = Color.White,
+    glassColor: Color = Color.White.copy(alpha = 0.35f),
+    borderColor: Color = Color.White.copy(alpha = 0.60f),
+    shadowElevation: androidx.compose.ui.unit.Dp = 3.dp
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .shadow(
+                elevation = shadowElevation,
+                shape = CircleShape,
+                ambientColor = Color(0x25000000),
+                spotColor = Color(0x35000000)
+            )
+            .clip(CircleShape)
+            .background(glassColor)
+            .border(1.2.dp, borderColor, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+/**
+ * Pill Frosted Glass Button (IMG_1189)
+ * Rounded pill button with frosted glass background, border and bold label.
+ */
+@Composable
+fun GlassPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    textColor: Color = Color.White,
+    glassColor: Color = Color.White.copy(alpha = 0.35f),
+    borderColor: Color = Color.White.copy(alpha = 0.60f),
+    shadowElevation: androidx.compose.ui.unit.Dp = 3.dp
+) {
+    Row(
+        modifier = modifier
+            .shadow(
+                elevation = shadowElevation,
+                shape = RoundedCornerShape(percent = 50),
+                ambientColor = Color(0x25000000),
+                spotColor = Color(0x35000000)
+            )
+            .clip(RoundedCornerShape(percent = 50))
+            .background(glassColor)
+            .border(1.2.dp, borderColor, RoundedCornerShape(percent = 50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = textColor,
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        Text(
+            text = text,
+            color = textColor,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+/**
+ * Glass Grouped Card Container (IMG_1190)
+ * Frosted glass card with 18.dp corner radius and subtle hairline border.
+ */
+@Composable
+fun GlassGroupCard(
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val cardBg = if (isDark) Color(0xFF1C1E26).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f)
+    val cardBorder = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.95f)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 4.dp,
+                shape = RoundedCornerShape(18.dp),
+                ambientColor = if (isDark) Color.Black else Color(0x18000000),
+                spotColor = if (isDark) Color.Black else Color(0x25000000)
+            )
+            .clip(RoundedCornerShape(18.dp))
+            .background(cardBg)
+            .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+            .padding(vertical = 4.dp),
+        content = content
+    )
+}
+
+/**
+ * Glass Group Row Item (IMG_1190)
+ * Squircle colorful badge + title + value/subtitle + chevron/trailing + indented divider.
+ */
+@Composable
+fun GlassGroupItem(
+    title: String,
+    icon: ImageVector,
+    badgeColor: Color,
+    isDark: Boolean,
+    onClick: (() -> Unit)? = null,
+    valueText: String? = null,
+    showChevron: Boolean = true,
+    showDivider: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val textColor = if (isDark) Color(0xFFF4F6FA) else Color(0xFF1C1C1E)
+    val subTextColor = if (isDark) Color(0xFF989AA6) else Color(0xFF8E8E93)
+    val dividerColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E5EA).copy(alpha = 0.7f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Squircle icon badge (like IMG_1190)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(badgeColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            Text(
+                text = title,
+                color = textColor,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+            )
+
+            if (valueText != null) {
+                Text(
+                    text = valueText,
+                    color = subTextColor,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Normal
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+
+            if (trailing != null) {
+                trailing()
+            } else if (showChevron) {
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = subTextColor.copy(alpha = 0.6f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 64.dp),
+                color = dividerColor,
+                thickness = 0.8.dp
+            )
+        }
+    }
+}
+
+/**
+ * Glass Popup Action Row (IMG_1188)
+ * Clean outline icon on the left, clear typography, ripple, and subtle divider.
+ */
+@Composable
+fun GlassPopupActionRow(
+    title: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    isDark: Boolean,
+    tint: Color? = null,
+    showDivider: Boolean = true
+) {
+    val primaryColor = tint ?: (if (isDark) Color(0xFFF4F6FA) else Color(0xFF1C1C1E))
+    val dividerColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E5EA).copy(alpha = 0.7f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = primaryColor,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Text(
+                text = title,
+                color = primaryColor,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 58.dp),
+                color = dividerColor,
+                thickness = 0.8.dp
+            )
+        }
+    }
+}
+
+/**
+ * NexoDialog Pop-Up (IMG_1188)
+ * Frosted glass card with 22.dp rounded corners, subtle border and smooth spring popup animation.
+ */
 @Composable
 fun NexoDialog(
     viewModel: MusicViewModel,
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val theme = getAppTheme(viewModel.currentThemeId)
-    val dialogBg = if (theme.isGradient) {
-        Color.White.copy(alpha = 0.22f)
-    } else {
-        if (viewModel.isDarkMode) SurfaceDarker else Color.White
-    }
-    val dialogBorder = if (theme.isGradient) {
-        BorderStroke(1.dp, Color.White.copy(alpha = 0.4f))
-    } else {
-        BorderStroke(1.dp, if (viewModel.isDarkMode) Color(0xFF333333) else Color(0xFFE5E7EB))
-    }
+    val isDark = viewModel.isDarkMode
+    val dialogBg = if (isDark) Color(0xFF1E2028).copy(alpha = 0.96f) else Color.White.copy(alpha = 0.95f)
+    val dialogBorder = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.95f))
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         var visible by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { visible = true }
-        
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onDismiss() }
-                .background(Color.Black.copy(alpha = 0.5f)),
+                .background(Color.Black.copy(alpha = 0.45f)),
             contentAlignment = Alignment.Center
         ) {
             AnimatedVisibility(
                 visible = visible,
-                enter = fadeIn(tween(250)) + scaleIn(spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.8f),
-                exit = fadeOut(tween(200)) + scaleOut(targetScale = 0.9f)
+                enter = fadeIn(tween(250)) + scaleIn(spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.85f),
+                exit = fadeOut(tween(200)) + scaleOut(targetScale = 0.92f)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth(0.88f)
-                        .clip(RoundedCornerShape(28.dp))
+                        .shadow(
+                            elevation = 16.dp,
+                            shape = RoundedCornerShape(22.dp),
+                            ambientColor = Color(0x35000000),
+                            spotColor = Color(0x45000000)
+                        )
+                        .clip(RoundedCornerShape(22.dp))
                         .background(dialogBg)
-                        .then(if (dialogBorder.width > 0.dp) Modifier.border(dialogBorder, RoundedCornerShape(28.dp)) else Modifier)
+                        .border(dialogBorder, RoundedCornerShape(22.dp))
                         .clickable(enabled = false) {}
-                        .padding(24.dp),
+                        .padding(vertical = 16.dp, horizontal = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     content = content
                 )
@@ -1045,8 +1163,8 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
             val window = (view.context as? Activity)?.window
             if (window != null) {
                 val insetsController = WindowCompat.getInsetsController(window, view)
-                insetsController.isAppearanceLightStatusBars = !theme.isGradient && !viewModel.isDarkMode
-                insetsController.isAppearanceLightNavigationBars = !theme.isGradient && !viewModel.isDarkMode
+                insetsController.isAppearanceLightStatusBars = !viewModel.isDarkMode
+                insetsController.isAppearanceLightNavigationBars = !viewModel.isDarkMode
             }
         }
     }
@@ -1055,7 +1173,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
         if (map.values.any { it }) viewModel.autoSync(context)
     }
 
-    fun requestPermissions() {
+    val requestPermissions: () -> Unit = {
         val perms = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms.add(Manifest.permission.READ_MEDIA_AUDIO)
@@ -1090,13 +1208,11 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
     val isPlaying by AudioController.isPlaying.collectAsState()
     val sharedDiscAngle = rememberRotatingAngle(isPlaying = isPlaying, speedDegreesPerSec = 40f)
 
+    val rootBgBrush = if (viewModel.isDarkMode) FrostedGlassDarkBrush else FrostedGlassLightBrush
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .then(
-                if (theme.isGradient && theme.backgroundBrush != null) Modifier.background(theme.backgroundBrush)
-                else Modifier.background(if (viewModel.isDarkMode) BgDark else BgLight)
-            )
+            .background(rootBgBrush)
     ) {
         // Floating iOS-style "Theme Applied!" animated pill toast
         AnimatedVisibility(
@@ -1133,6 +1249,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                 viewModel.showFullScreenPlayer -> "FULL_SCREEN_PLAYER"
                 showGlobalSettings -> "SETTINGS"
                 viewModel.showFavoritesPage -> "FAVORITES"
+                viewModel.selectedMoodDetail != null -> "MOOD_DETAIL"
                 else -> "MAIN"
             },
             transitionSpec = {
@@ -1181,7 +1298,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                             animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
                         )
                     )
-                } else if (targetState == "SETTINGS" || targetState == "FAVORITES") {
+                } else if (targetState == "SETTINGS" || targetState == "FAVORITES" || targetState == "MOOD_DETAIL") {
                     (slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn())
                         .togetherWith(slideOutHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { -it / 3 } + fadeOut())
                 } else {
@@ -1211,33 +1328,65 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                         onClose = { showGlobalSettings = false }
                     )
                 }
+                "MOOD_DETAIL" -> {
+                    viewModel.selectedMoodDetail?.let { mood ->
+                        FullScreenMoodDetail(
+                            viewModel = viewModel,
+                            mood = mood,
+                            theme = theme,
+                            surfaceColor = surfaceColor,
+                            textColor = textColor,
+                            onClose = { viewModel.selectedMoodDetail = null },
+                            sharedDiscAngle = sharedDiscAngle
+                        )
+                    }
+                }
                 "FAVORITES" -> {
                     BackHandler { viewModel.showFavoritesPage = false }
                     Scaffold(
                         containerColor = Color.Transparent,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
                         topBar = {
-                            Row(
+                            Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .statusBarsPadding()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                                    .shadow(
+                                        elevation = 6.dp,
+                                        shape = RoundedCornerShape(26.dp),
+                                        ambientColor = if (viewModel.isDarkMode) Color.Black else Color(0x22000000),
+                                        spotColor = if (viewModel.isDarkMode) Color.Black else Color(0x30000000)
+                                    ),
+                                shape = RoundedCornerShape(26.dp),
+                                color = if (viewModel.isDarkMode) Color(0xFF1B1D28).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, if (viewModel.isDarkMode) Color.White.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.95f))
                             ) {
-                                IconButton(onClick = { viewModel.showFavoritesPage = false }) {
-                                    Icon(
-                                        Icons.Filled.ArrowBack,
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    GlassCircleButton(
+                                        icon = Icons.Default.ChevronLeft,
                                         contentDescription = "Back",
-                                        tint = if (theme.isGradient) Color.White else textColor,
-                                        modifier = Modifier.size(26.dp)
+                                        onClick = { viewModel.showFavoritesPage = false },
+                                        glassColor = if (viewModel.isDarkMode) Color(0xFF282B3A).copy(alpha = 0.85f) else Color(0xFFF3F4F8),
+                                        borderColor = if (viewModel.isDarkMode) Color.White.copy(alpha = 0.18f) else Color.White,
+                                        tint = textColor,
+                                        size = 40.dp,
+                                        iconSize = 22.dp,
+                                        shadowElevation = 2.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        "Favorites",
+                                        color = textColor,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    "Favorites",
-                                    color = if (theme.isGradient) Color.White else textColor,
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
                             }
                         },
                         bottomBar = { BottomPlayer(viewModel, theme, surfaceColor, textColor, rotatingAngle = sharedDiscAngle) }
@@ -1248,209 +1397,176 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                     }
                 }
                 else -> {
+                    val pagerState = rememberPagerState(initialPage = viewModel.selectedTab) { 3 }
+                    val coroutineScope = rememberCoroutineScope()
+
+                    LaunchedEffect(pagerState.currentPage) {
+                        if (viewModel.selectedTab != pagerState.currentPage) {
+                            viewModel.setTab(pagerState.currentPage)
+                        }
+                    }
+                    LaunchedEffect(viewModel.selectedTab) {
+                        if (pagerState.currentPage != viewModel.selectedTab) {
+                            pagerState.animateScrollToPage(viewModel.selectedTab)
+                        }
+                    }
+
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
                         containerColor = Color.Transparent,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
                         bottomBar = { BottomPlayer(viewModel, theme, surfaceColor, textColor, rotatingAngle = sharedDiscAngle) }
                     ) { innerPadding ->
-                        if (viewModel.selectedTab == 1) {
-                            BackHandler { viewModel.selectedTab = 0 }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(innerPadding)
-                            ) {
-                                Row(
+                        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                            // Top Bar with Frosted Glass Container & Drop Shadow (User: "top bar shadow add karo")
+                            Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .statusBarsPadding()
-                                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                                        .shadow(
+                                            elevation = 6.dp,
+                                            shape = RoundedCornerShape(26.dp),
+                                            ambientColor = if (viewModel.isDarkMode) Color.Black else Color(0x22000000),
+                                            spotColor = if (viewModel.isDarkMode) Color.Black else Color(0x30000000)
+                                        ),
+                                    shape = RoundedCornerShape(26.dp),
+                                    color = if (viewModel.isDarkMode) Color(0xFF1B1D28).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f),
+                                    border = BorderStroke(1.dp, if (viewModel.isDarkMode) Color.White.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.95f))
                                 ) {
-                                    IconButton(onClick = { viewModel.selectedTab = 0 }) {
-                                        Icon(
-                                            Icons.Filled.ArrowBack,
-                                            contentDescription = "Back",
-                                            tint = if (theme.isGradient) Color.White else textColor,
-                                            modifier = Modifier.size(26.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Text(
-                                        "Moods",
-                                        color = if (theme.isGradient) Color.White else textColor,
-                                        fontSize = 22.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                MoodsView(viewModel, theme, surfaceColor, textColor)
-                            }
-                        } else {
-                            Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                                // Top Bar
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .statusBarsPadding()
-                                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    IconButton(onClick = { viewModel.showFavoritesPage = true }) {
-                                        Icon(
-                                            imageVector = if (viewModel.allSongs.any { it.isFavorite }) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                            contentDescription = "Favorites",
-                                            tint = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                                            modifier = Modifier.size(28.dp)
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.width(8.dp))
-
-                                    // Centered pill search bar
-                                    Box(
+                                    Row(
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .height(46.dp)
-                                            .clip(RoundedCornerShape(23.dp))
-                                            .background(
-                                                if (theme.isGradient) theme.searchBarColor
-                                                else (if (viewModel.isDarkMode) Color(0xFF262626) else Color(0xFFF1F3F5))
-                                            )
-                                            .then(
-                                                if (theme.isGradient) Modifier.border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(23.dp))
-                                                else Modifier.border(1.dp, dividerColor, RoundedCornerShape(23.dp))
-                                            )
-                                            .padding(horizontal = 16.dp),
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Search,
-                                                contentDescription = "Search",
-                                                tint = if (theme.isGradient) Color.White.copy(alpha = 0.8f) else TextGrey,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            BasicTextField(
-                                                value = viewModel.searchQuery,
-                                                onValueChange = { viewModel.searchQuery = it },
-                                                singleLine = true,
-                                                modifier = Modifier.weight(1f),
-                                                textStyle = TextStyle(
-                                                    color = if (theme.isGradient) Color.White else textColor,
-                                                    fontSize = 15.sp,
-                                                    fontWeight = FontWeight.Medium
-                                                ),
-                                                decorationBox = { innerTextField ->
-                                                    if (viewModel.searchQuery.isEmpty()) {
-                                                        Text(
-                                                            "Search Nexo...",
-                                                            color = if (theme.isGradient) Color.White.copy(alpha = 0.75f) else TextGrey,
-                                                            fontSize = 15.sp
-                                                        )
-                                                    }
-                                                    innerTextField()
-                                                }
-                                            )
-                                            if (viewModel.searchQuery.isNotEmpty()) {
-                                                Icon(
-                                                    Icons.Default.Close,
-                                                    contentDescription = "Clear",
-                                                    tint = if (theme.isGradient) Color.White.copy(alpha = 0.8f) else TextGrey,
-                                                    modifier = Modifier.size(18.dp).clickable { viewModel.searchQuery = "" }
+                                        val topBtnBg = if (viewModel.isDarkMode) Color(0xFF282B3A).copy(alpha = 0.85f) else Color(0xFFF3F4F8)
+                                        val topBtnBorder = if (viewModel.isDarkMode) Color.White.copy(alpha = 0.18f) else Color.White
+
+                                        GlassCircleButton(
+                                            icon = if (viewModel.allSongs.any { it.isFavorite }) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                                            contentDescription = "Favorites",
+                                            onClick = { viewModel.showFavoritesPage = true },
+                                            tint = if (viewModel.allSongs.any { it.isFavorite }) Color(0xFFFF2D55) else textColor,
+                                            glassColor = topBtnBg,
+                                            borderColor = topBtnBorder,
+                                            size = 40.dp,
+                                            iconSize = 22.dp,
+                                            shadowElevation = 2.dp
+                                        )
+
+                                        Spacer(modifier = Modifier.width(8.dp))
+
+                                        // Centered translucent frosted pill search bar with drop shadow
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(42.dp)
+                                                .shadow(
+                                                    elevation = 2.dp,
+                                                    shape = RoundedCornerShape(21.dp),
+                                                    ambientColor = Color(0x15000000),
+                                                    spotColor = Color(0x20000000)
                                                 )
+                                                .clip(RoundedCornerShape(21.dp))
+                                                .background(if (viewModel.isDarkMode) Color(0xFF242735).copy(alpha = 0.85f) else Color(0xFFF3F4F8))
+                                                .border(1.dp, topBtnBorder, RoundedCornerShape(21.dp))
+                                                .padding(horizontal = 12.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Search,
+                                                    contentDescription = "Search",
+                                                    tint = if (viewModel.isDarkMode) Color(0xFF989AA6) else Color(0xFF6C6C70),
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                BasicTextField(
+                                                    value = viewModel.searchQuery,
+                                                    onValueChange = { viewModel.searchQuery = it },
+                                                    singleLine = true,
+                                                    modifier = Modifier.weight(1f),
+                                                    textStyle = TextStyle(
+                                                        color = textColor,
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.Medium
+                                                    ),
+                                                    decorationBox = { innerTextField ->
+                                                        if (viewModel.searchQuery.isEmpty()) {
+                                                            Text(
+                                                                "Search Nexo...",
+                                                                color = if (viewModel.isDarkMode) Color(0xFF8E92A2) else Color(0xFF8E8E93),
+                                                                fontSize = 14.sp
+                                                            )
+                                                        }
+                                                        innerTextField()
+                                                    }
+                                                )
+                                                if (viewModel.searchQuery.isNotEmpty()) {
+                                                    Icon(
+                                                        Icons.Default.Close,
+                                                        contentDescription = "Clear",
+                                                        tint = if (viewModel.isDarkMode) Color(0xFF989AA6) else Color(0xFF6C6C70),
+                                                        modifier = Modifier.size(18.dp).clickable { viewModel.searchQuery = "" }
+                                                    )
+                                                }
                                             }
                                         }
-                                    }
 
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
 
-                                    IconButton(onClick = { showEqualizer = true }) {
-                                        Icon(
-                                            Icons.Default.Equalizer,
+                                        GlassCircleButton(
+                                            icon = Icons.Default.Equalizer,
                                             contentDescription = "Equalizer",
-                                            tint = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                                            modifier = Modifier.size(26.dp)
+                                            onClick = { showEqualizer = true },
+                                            tint = textColor,
+                                            glassColor = topBtnBg,
+                                            borderColor = topBtnBorder,
+                                            size = 40.dp,
+                                            iconSize = 22.dp,
+                                            shadowElevation = 2.dp
                                         )
-                                    }
 
-                                    Spacer(modifier = Modifier.width(2.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
 
-                                    IconButton(onClick = { showGlobalSettings = true }) {
-                                        Icon(
-                                            Icons.Default.MoreVert,
+                                        GlassCircleButton(
+                                            icon = Icons.Default.Settings,
                                             contentDescription = "Settings",
-                                            tint = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                                            modifier = Modifier.size(28.dp)
+                                            onClick = { showGlobalSettings = true },
+                                            tint = textColor,
+                                            glassColor = topBtnBg,
+                                            borderColor = topBtnBorder,
+                                            size = 40.dp,
+                                            iconSize = 22.dp,
+                                            shadowElevation = 2.dp
                                         )
                                     }
                                 }
 
-                                // Tabs: Library, Moods, Convert
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceEvenly
-                                ) {
-                                    listOf("Library", "Moods", "Convert").forEachIndexed { index, title ->
-                                        val isSelected = viewModel.selectedTab == index
-                                        val tabColor = if (theme.isGradient) {
-                                            if (isSelected) Color.White else Color.White.copy(alpha = 0.70f)
-                                        } else {
-                                            if (isSelected) viewModel.primaryColor else TextGrey
-                                        }
-                                        val indicatorColor = if (theme.isGradient) {
-                                            if (isSelected) Color.White else Color.Transparent
-                                        } else {
-                                            if (isSelected) viewModel.primaryColor else Color.Transparent
-                                        }
-
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier
-                                                .clickable { viewModel.setTab(index) }
-                                                .padding(horizontal = 16.dp)
-                                        ) {
-                                            Text(
-                                                text = title,
-                                                color = tabColor,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                modifier = Modifier.padding(vertical = 10.dp),
-                                                fontSize = 16.sp
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .width(56.dp)
-                                                    .height(3.dp)
-                                                    .background(
-                                                        color = indicatorColor,
-                                                        shape = RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)
-                                                    )
-                                            )
-                                        }
-                                    }
-                                }
-
-                                if (!theme.isGradient) {
-                                    HorizontalDivider(color = dividerColor, thickness = 1.dp)
-                                } else {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                }
-
-                                AnimatedContent(
-                                    targetState = viewModel.selectedTab,
-                                    transitionSpec = {
-                                        (fadeIn(tween(300)) + slideInHorizontally { if (targetState > initialState) it else -it }).togetherWith(
-                                            fadeOut(tween(300)) + slideOutHorizontally { if (targetState > initialState) -it else it }
-                                        )
+                                // Button Selection Bubble Segmented Control (iOS style)
+                                ButtonSelectionBubbleSegmentedControl(
+                                    selectedTab = viewModel.selectedTab,
+                                    pagerState = pagerState,
+                                    onTabSelected = { index ->
+                                        viewModel.setTab(index)
                                     },
-                                    label = "tab_transition"
-                                ) { targetTab ->
-                                    when (targetTab) {
-                                        0 -> LibraryView(viewModel, theme, surfaceColor, textColor, addMusicLauncher, ::requestPermissions)
+                                    primaryColor = viewModel.primaryColor,
+                                    isDarkMode = viewModel.isDarkMode
+                                )
+
+                                HorizontalPager(
+                                    state = pagerState,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                ) { page ->
+                                    when (page) {
+                                        0 -> LibraryView(viewModel, theme, surfaceColor, textColor, addMusicLauncher, requestPermissions)
+                                        1 -> MoodsView(viewModel, theme, surfaceColor, textColor)
                                         2 -> ConvertView(viewModel, theme, surfaceColor, textColor, addVideoLauncher)
                                     }
                                 }
@@ -1477,7 +1593,6 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
             }
         }
     }
-}
 
 @Composable
 fun FullScreenSettings(
@@ -1491,110 +1606,304 @@ fun FullScreenSettings(
 ) {
     BackHandler { onClose() }
 
+    val context = LocalContext.current
+    val isDark = viewModel.isDarkMode
     val playbackSpeed by AudioController.playbackSpeed.collectAsState()
-    val themeRows = remember { AllAppThemes.chunked(2) }
-    var newMoodNameInSettings by remember { mutableStateOf("") }
-    var moodToRenameInSettings by remember { mutableStateOf<MoodEntity?>(null) }
-    var showAddMoodDialogInSettings by remember { mutableStateOf(false) }
-    val dialogTextColor = if (theme.isGradient) Color.White else (if (viewModel.isDarkMode) TextLight else TextDark)
 
-    if (showAddMoodDialogInSettings) {
-        NexoDialog(viewModel, onDismiss = { showAddMoodDialogInSettings = false }) {
-            Text("Create New Mood", color = dialogTextColor, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Spacer(modifier = Modifier.height(16.dp))
-            OutlinedTextField(
-                value = newMoodNameInSettings,
-                onValueChange = { newMoodNameInSettings = it },
-                placeholder = { Text("Mood name...", color = if (theme.isGradient) Color.White.copy(alpha = 0.6f) else TextGrey) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = viewModel.primaryColor,
-                    unfocusedBorderColor = if (theme.isGradient) Color.White else Color(0xFFCCCCCC),
-                    focusedTextColor = dialogTextColor,
-                    unfocusedTextColor = dialogTextColor
-                )
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = { showAddMoodDialogInSettings = false }) {
-                    Text("Cancel", color = if (theme.isGradient) Color.White else TextGrey)
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = {
-                        if (newMoodNameInSettings.isNotBlank()) {
-                            viewModel.addMood(newMoodNameInSettings)
-                            newMoodNameInSettings = ""
+    var showColorPicker by remember { mutableStateOf(false) }
+    var showEqualizerDialog by remember { mutableStateOf(false) }
+    var showSleepTimerDialog by remember { mutableStateOf(false) }
+    var showSpeedDialog by remember { mutableStateOf(false) }
+    var showVolumeStepDialog by remember { mutableStateOf(false) }
+    var showMoodsManagerDialog by remember { mutableStateOf(false) }
+
+    val sectionHeaderColor = if (isDark) Color(0xFF8E92A2) else Color(0xFF6E6E73)
+
+    // Sub-Dialog 1: Accent Color Picker (IMG_1188 popup)
+    if (showColorPicker) {
+        NexoDialog(viewModel, onDismiss = { showColorPicker = false }) {
+            Text("Select Accent Color", color = if (isDark) Color.White else Color(0xFF1C1C1E), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Spacer(modifier = Modifier.height(6.dp))
+            Text("Personalize highlights and buttons", color = if (isDark) Color(0xFF989AA6) else Color(0xFF8E8E93), fontSize = 13.sp)
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ThemeColors.forEach { color ->
+                    val isSelected = viewModel.primaryColor == color
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(color)
+                            .then(
+                                if (isSelected) Modifier.border(2.5.dp, Color.White, CircleShape)
+                                else Modifier
+                            )
+                            .clickable {
+                                viewModel.primaryColor = color
+                                viewModel.savePrefs()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isSelected) {
+                            Icon(Icons.Default.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(18.dp))
                         }
-                        showAddMoodDialogInSettings = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = viewModel.primaryColor)
-                ) {
-                    Text("Create", color = Color.White)
+                    }
                 }
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+            GlassPillButton(
+                text = "Done",
+                onClick = { showColorPicker = false },
+                glassColor = viewModel.primaryColor,
+                borderColor = Color.White.copy(alpha = 0.5f),
+                modifier = Modifier.fillMaxWidth(0.5f)
+            )
+        }
+    }
+
+    // Sub-Dialog 2: Equalizer Dialog (IMG_1188 popup)
+    if (showEqualizerDialog) {
+        NexoDialog(viewModel, onDismiss = { showEqualizerDialog = false }) {
+            EqualizerView(
+                viewModel = viewModel,
+                theme = theme,
+                surfaceColor = surfaceColor,
+                textColor = textColor,
+                onClose = { showEqualizerDialog = false }
+            )
+        }
+    }
+
+    // Sub-Dialog 3: Sleep Timer Dialog (IMG_1188 popup)
+    if (showSleepTimerDialog) {
+        NexoDialog(viewModel, onDismiss = { showSleepTimerDialog = false }) {
+            Text("Sleep Timer", color = if (isDark) Color.White else Color(0xFF1C1C1E), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                if (viewModel.sleepTimerLeft > 0) "Turning off in ${viewModel.sleepTimerLeft} minutes" else "Playback will stop automatically",
+                color = if (isDark) Color(0xFF989AA6) else Color(0xFF8E8E93),
+                fontSize = 13.sp
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+
+            val presets = listOf(0, 15, 30, 45, 60)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                presets.forEach { mins ->
+                    val isCurrent = (mins == 0 && viewModel.sleepTimerLeft == 0) || (mins > 0 && viewModel.sleepTimerLeft == mins)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isCurrent) viewModel.primaryColor else (if (isDark) Color(0xFF2B2E3C) else Color(0xFFE8EAF0)))
+                            .clickable {
+                                if (mins == 0) viewModel.startSleepTimer(0) else viewModel.startSleepTimer(mins)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            if (mins == 0) "Off" else "${mins}m",
+                            color = if (isCurrent) Color.White else (if (isDark) Color.White else Color(0xFF1C1C1E)),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+            GlassPillButton(
+                text = "Close",
+                onClick = { showSleepTimerDialog = false },
+                glassColor = viewModel.primaryColor,
+                borderColor = Color.White.copy(alpha = 0.5f),
+                modifier = Modifier.fillMaxWidth(0.5f)
+            )
+        }
+    }
+
+    // Sub-Dialog 4: Playback Speed Dialog (IMG_1188 popup)
+    if (showSpeedDialog) {
+        NexoDialog(viewModel, onDismiss = { showSpeedDialog = false }) {
+            Text("Playback Speed", color = if (isDark) Color.White else Color(0xFF1C1C1E), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                "Current: ${String.format("%.1fx", playbackSpeed)}",
+                color = viewModel.primaryColor,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Slider(
+                value = playbackSpeed,
+                onValueChange = { AudioController.setSpeed(it); viewModel.savePrefs() },
+                valueRange = 0.5f..2.0f,
+                colors = SliderDefaults.colors(
+                    thumbColor = viewModel.primaryColor,
+                    activeTrackColor = viewModel.primaryColor
+                ),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                GlassPillButton(
+                    text = "1.0x Normal",
+                    onClick = { AudioController.setSpeed(1.0f); viewModel.savePrefs() },
+                    textColor = if (isDark) Color.White else Color(0xFF1C1C1E),
+                    glassColor = if (isDark) Color(0xFF2B2E3C) else Color(0xFFE8EAF0),
+                    borderColor = Color.Transparent
+                )
+                GlassPillButton(
+                    text = "Done",
+                    onClick = { showSpeedDialog = false },
+                    glassColor = viewModel.primaryColor,
+                    borderColor = Color.White.copy(alpha = 0.5f)
+                )
             }
         }
     }
 
-    if (moodToRenameInSettings != null) {
-        var renameText by remember { mutableStateOf(moodToRenameInSettings!!.name) }
-        NexoDialog(viewModel, onDismiss = { moodToRenameInSettings = null }) {
-            Text("Rename Mood", color = dialogTextColor, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Spacer(modifier = Modifier.height(16.dp))
-            OutlinedTextField(
-                value = renameText,
-                onValueChange = { renameText = it },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = viewModel.primaryColor,
-                    unfocusedBorderColor = if (theme.isGradient) Color.White else Color(0xFFCCCCCC),
-                    focusedTextColor = dialogTextColor,
-                    unfocusedTextColor = dialogTextColor
-                )
+    // Sub-Dialog 5: Volume Step Dialog (IMG_1188 popup)
+    if (showVolumeStepDialog) {
+        NexoDialog(viewModel, onDismiss = { showVolumeStepDialog = false }) {
+            Text("Volume Step Tuning", color = if (isDark) Color.White else Color(0xFF1C1C1E), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                "Volume Change: ${(viewModel.volumeStep * 100).toInt()}% per click",
+                color = viewModel.primaryColor,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Slider(
+                value = viewModel.volumeStep,
+                onValueChange = { viewModel.volumeStep = it; viewModel.savePrefs() },
+                valueRange = 0.01f..0.2f,
+                colors = SliderDefaults.colors(
+                    thumbColor = viewModel.primaryColor,
+                    activeTrackColor = viewModel.primaryColor
+                ),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
             )
             Spacer(modifier = Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = { moodToRenameInSettings = null }) {
-                    Text("Cancel", color = if (theme.isGradient) Color.White else TextGrey)
-                }
+            GlassPillButton(
+                text = "Done",
+                onClick = { showVolumeStepDialog = false },
+                glassColor = viewModel.primaryColor,
+                borderColor = Color.White.copy(alpha = 0.5f),
+                modifier = Modifier.fillMaxWidth(0.5f)
+            )
+        }
+    }
+
+    // Sub-Dialog 6: Moods Manager Dialog
+    if (showMoodsManagerDialog) {
+        var newMoodText by remember { mutableStateOf("") }
+        NexoDialog(viewModel, onDismiss = { showMoodsManagerDialog = false }) {
+            Text("Manage Moods", color = if (isDark) Color.White else Color(0xFF1C1C1E), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = newMoodText,
+                    onValueChange = { newMoodText = it },
+                    placeholder = { Text("New mood name...", fontSize = 14.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = viewModel.primaryColor,
+                        unfocusedBorderColor = Color.LightGray
+                    )
+                )
                 Spacer(modifier = Modifier.width(8.dp))
-                Button(
+                GlassPillButton(
+                    text = "Add",
                     onClick = {
-                        if (renameText.isNotBlank()) {
-                            viewModel.updateMood(moodToRenameInSettings!!.copy(name = renameText))
+                        if (newMoodText.isNotBlank()) {
+                            viewModel.addMood(newMoodText)
+                            newMoodText = ""
                         }
-                        moodToRenameInSettings = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = viewModel.primaryColor)
-                ) {
-                    Text("Save", color = Color.White)
+                    glassColor = viewModel.primaryColor,
+                    borderColor = Color.White.copy(alpha = 0.4f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            LazyColumn(modifier = Modifier.heightIn(max = 240.dp)) {
+                itemsIndexed(viewModel.moods) { _, mood ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Mood, contentDescription = null, tint = viewModel.primaryColor, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(mood.name, color = if (isDark) Color.White else Color(0xFF1C1C1E), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        }
+                        IconButton(onClick = { viewModel.deleteMood(mood) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFFF3B30), modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.3f), thickness = 0.6.dp)
                 }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            GlassPillButton(
+                text = "Close",
+                onClick = { showMoodsManagerDialog = false },
+                glassColor = if (isDark) Color(0xFF2B2E3C) else Color(0xFFE8EAF0),
+                textColor = if (isDark) Color.White else Color(0xFF1C1C1E),
+                borderColor = Color.Transparent,
+                modifier = Modifier.fillMaxWidth(0.5f)
+            )
         }
     }
 
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
+            // Header Bar with circular back button and pill Done button (IMG_1189)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(onClick = onClose) {
-                    Icon(
-                        imageVector = Icons.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = if (theme.isGradient) Color.White else textColor,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
+                GlassCircleButton(
+                    icon = Icons.Default.ChevronLeft,
+                    contentDescription = "Back",
+                    onClick = onClose,
+                    glassColor = if (isDark) Color(0xFF242735).copy(alpha = 0.7f) else Color.White.copy(alpha = 0.75f),
+                    borderColor = if (isDark) Color.White.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.90f),
+                    tint = textColor
+                )
+
                 Text(
                     text = "Settings",
-                    color = if (theme.isGradient) Color.White else textColor,
-                    fontSize = 22.sp,
+                    color = textColor,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
+                )
+
+                GlassPillButton(
+                    text = "Done",
+                    onClick = onClose,
+                    glassColor = if (isDark) Color(0xFF242735).copy(alpha = 0.7f) else Color.White.copy(alpha = 0.75f),
+                    borderColor = if (isDark) Color.White.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.90f),
+                    textColor = textColor
                 )
             }
         }
@@ -1604,415 +1913,232 @@ fun FullScreenSettings(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp)
         ) {
-            // Card background styling for settings
-            val cardBg = if (theme.isGradient) theme.cardColor else (if (viewModel.isDarkMode) SurfaceDarker else Color.White)
-            val cardBorder = if (theme.isGradient) BorderStroke(1.2.dp, theme.cardBorderColor)
-                             else BorderStroke(1.dp, if (viewModel.isDarkMode) Color(0xFF2E2E2E) else Color(0xFFEEEEEE))
-            val headerTextColor = if (theme.isGradient) Color.White else textColor
-            val subTextColor = if (theme.isGradient) Color.White.copy(alpha = 0.75f) else TextGrey
-
-            // 1. Change UI Colour
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                shape = RoundedCornerShape(20.dp),
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Palette, contentDescription = null, tint = viewModel.primaryColor)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text("Change UI Colour", color = headerTextColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("Select accent colour for highlights & controls:", color = subTextColor, fontSize = 13.sp)
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ThemeColors.forEach { color ->
-                            val isSelected = viewModel.primaryColor == color
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(color)
-                                    .clickable { viewModel.setThemeColor(color) }
-                                    .then(
-                                        if (isSelected) Modifier.border(3.dp, if (theme.isGradient || viewModel.isDarkMode) Color.White else Color.Black.copy(alpha = 0.6f), CircleShape)
-                                        else Modifier
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (isSelected) {
-                                    Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 2. Dark Mode
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                shape = RoundedCornerShape(20.dp),
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            ) {
+            // App Banner Header Card (IMG_1190 style)
+            GlassGroupCard(isDark = isDark) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(18.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(viewModel.primaryColor),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
-                            if (viewModel.isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
+                            Icons.Default.MusicNote,
                             contentDescription = null,
-                            tint = viewModel.primaryColor
+                            tint = Color.White,
+                            modifier = Modifier.size(30.dp)
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text("DarkMode", color = headerTextColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                if (viewModel.isDarkMode) "Dark theme enabled" else "Light theme enabled",
-                                color = subTextColor,
-                                fontSize = 13.sp
-                            )
-                        }
                     }
-                    Switch(
-                        checked = viewModel.isDarkMode,
-                        onCheckedChange = { viewModel.toggleDarkMode() },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = viewModel.primaryColor,
-                            checkedTrackColor = viewModel.primaryColor.copy(alpha = 0.5f)
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Nexo Music Player",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = textColor
                         )
-                    )
-                }
-            }
-
-            // 3. App Theme (Directly under Dark Mode as requested)
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                shape = RoundedCornerShape(20.dp),
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.ColorLens, contentDescription = null, tint = viewModel.primaryColor)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text("App Theme", color = headerTextColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Text("12+ gorgeous themes & full screenshot styles", color = subTextColor, fontSize = 13.sp)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // RESET THEME BUTTON (Sabse Uper as requested by user)
-                    Button(
-                        onClick = { viewModel.resetTheme() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = RedPrimary.copy(alpha = 0.12f),
-                            contentColor = RedPrimary
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.2.dp, RedPrimary.copy(alpha = 0.5f)),
-                        modifier = Modifier.fillMaxWidth().height(52.dp)
-                    ) {
-                        Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(22.dp), tint = RedPrimary)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(horizontalAlignment = Alignment.Start) {
-                            Text("Reset Theme (Red & White)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = RedPrimary)
-                            Text("Default solid theme (Zero glassmorphism)", fontSize = 11.sp, color = RedPrimary.copy(alpha = 0.8f))
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // 12 Themes in 2 columns
-                    themeRows.forEach { rowThemes ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            rowThemes.forEach { appTheme ->
-                                val isSelected = viewModel.currentThemeId == appTheme.id
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(76.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .then(
-                                            if (appTheme.isGradient && appTheme.backgroundBrush != null) {
-                                                Modifier.background(appTheme.backgroundBrush)
-                                            } else if (appTheme.id == "midnight_oled") {
-                                                Modifier.background(Color.Black)
-                                            } else {
-                                                Modifier.background(Color.White)
-                                            }
-                                        )
-                                        .border(
-                                            width = if (isSelected) 2.5.dp else 1.dp,
-                                            color = if (isSelected) {
-                                                if (appTheme.isGradient) Color.White else RedPrimary
-                                            } else {
-                                                if (appTheme.isGradient) Color.White.copy(alpha = 0.35f) else Color(0xFFDDDDDD)
-                                            },
-                                            shape = RoundedCornerShape(16.dp)
-                                        )
-                                        .clickable { viewModel.selectTheme(appTheme.id) }
-                                        .padding(8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        Text(
-                                            text = appTheme.name,
-                                            color = if (appTheme.isGradient || appTheme.id == "midnight_oled") Color.White else TextDark,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 1
-                                        )
-                                        if (isSelected) {
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(20.dp)
-                                                    .background(
-                                                        if (appTheme.isGradient) Color.White.copy(alpha = 0.95f) else RedPrimary,
-                                                        CircleShape
-                                                    ),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Check,
-                                                    contentDescription = "Active",
-                                                    tint = if (appTheme.isGradient) Color.Black else Color.White,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            if (rowThemes.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 4. Sleep Timer
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                shape = RoundedCornerShape(20.dp),
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Bedtime, contentDescription = null, tint = viewModel.primaryColor)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text("Sleep timer", color = headerTextColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = if (viewModel.sleepTimerLeft > 0) "Status: ${viewModel.sleepTimerLeft} mins remaining" else "Status: Off",
-                                color = if (viewModel.sleepTimerLeft > 0) viewModel.primaryColor else subTextColor,
-                                fontSize = 13.sp,
-                                fontWeight = if (viewModel.sleepTimerLeft > 0) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text("Quick Presets:", color = subTextColor, fontSize = 13.sp)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(0 to "Off", 15 to "15m", 30 to "30m", 45 to "45m", 60 to "60m").forEach { (mins, label) ->
-                            val isSelected = (mins == 0 && viewModel.sleepTimerLeft == 0) || (mins > 0 && viewModel.sleepTimerLeft == mins)
-                            Button(
-                                onClick = { viewModel.startSleepTimer(mins) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isSelected) viewModel.primaryColor else surfaceColor,
-                                    contentColor = if (isSelected) Color.White else headerTextColor
-                                ),
-                                border = BorderStroke(1.dp, if (isSelected) viewModel.primaryColor else dividerColor),
-                                shape = RoundedCornerShape(14.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                modifier = Modifier.weight(1f).height(36.dp)
-                            ) {
-                                Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    var timerSlider by remember { mutableStateOf(viewModel.sleepTimerLeft.toFloat()) }
-                    Slider(
-                        value = timerSlider,
-                        onValueChange = { timerSlider = it },
-                        valueRange = 0f..120f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                            activeTrackColor = if (theme.isGradient) Color.White else viewModel.primaryColor
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            "High-Fidelity Audio • Glassmorphic UI",
+                            fontSize = 13.sp,
+                            color = if (isDark) Color(0xFF989AA6) else Color(0xFF8E8E93)
                         )
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("${timerSlider.toInt()} Minutes", color = headerTextColor, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                        Button(
-                            onClick = { viewModel.startSleepTimer(timerSlider.toInt()) },
-                            colors = ButtonDefaults.buttonColors(containerColor = viewModel.primaryColor),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Text("Apply", color = Color.White)
-                        }
                     }
-                }
-            }
-
-            // 5. Edit Moods
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                shape = RoundedCornerShape(20.dp),
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Mood, contentDescription = null, tint = viewModel.primaryColor)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text("EditMoods", color = headerTextColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        }
-                        IconButton(onClick = { showAddMoodDialogInSettings = true }) {
-                            Icon(Icons.Default.AddCircle, contentDescription = "Add Mood", tint = viewModel.primaryColor, modifier = Modifier.size(28.dp))
-                        }
-                    }
-                    Text("Manage mood playlists, rename or delete tags:", color = subTextColor, fontSize = 13.sp)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    if (viewModel.moods.isEmpty()) {
-                        Text("No moods created yet. Tap + to add.", color = subTextColor, fontSize = 14.sp)
-                    } else {
-                        viewModel.moods.forEach { mood ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
-                                    .background(
-                                        if (theme.isGradient) Color.White.copy(alpha = 0.15f)
-                                        else (if (viewModel.isDarkMode) Color(0xFF141414) else Color(0xFFF9FAFB)),
-                                        RoundedCornerShape(12.dp)
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (theme.isGradient) Color.White.copy(alpha = 0.25f)
-                                        else (if (viewModel.isDarkMode) Color(0xFF262626) else Color(0xFFE5E7EB)),
-                                        RoundedCornerShape(12.dp)
-                                    )
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(mood.name, color = headerTextColor, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                Row {
-                                    IconButton(
-                                        onClick = { moodToRenameInSettings = mood },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(Icons.Outlined.Edit, contentDescription = "Rename", tint = headerTextColor, modifier = Modifier.size(18.dp))
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    IconButton(
-                                        onClick = { viewModel.deleteMood(mood) },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = viewModel.primaryColor, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 6. Volume Step & Playback Speed
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                shape = RoundedCornerShape(20.dp),
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Tune, contentDescription = null, tint = viewModel.primaryColor)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text("Volume & Audio Tuning", color = headerTextColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text("Volume Step: ${(viewModel.volumeStep * 100).toInt()}%", color = headerTextColor, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Slider(
-                        value = viewModel.volumeStep,
-                        onValueChange = { viewModel.volumeStep = it; viewModel.savePrefs() },
-                        valueRange = 0.01f..0.2f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                            activeTrackColor = if (theme.isGradient) Color.White else viewModel.primaryColor
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("Playback Speed: ${String.format("%.1fx", playbackSpeed)}", color = headerTextColor, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Slider(
-                        value = playbackSpeed,
-                        onValueChange = { AudioController.setSpeed(it); viewModel.savePrefs() },
-                        valueRange = 0.5f..2.0f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                            activeTrackColor = if (theme.isGradient) Color.White else viewModel.primaryColor
-                        )
-                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // 7. App Version at the very bottom
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier.size(50.dp).background(viewModel.primaryColor, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text("Nexo Music", color = headerTextColor, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("Version 1.0.0 (Build 1)", color = viewModel.primaryColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("Offline Audio & Video-to-Audio Player", color = subTextColor, fontSize = 12.sp)
+            // Section 1: Appearance & Theme
+            Text(
+                "APPEARANCE & THEME",
+                color = sectionHeaderColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+            )
+
+            GlassGroupCard(isDark = isDark) {
+                GlassGroupItem(
+                    title = "App Theme",
+                    icon = Icons.Default.AutoAwesome,
+                    badgeColor = Color(0xFF007AFF),
+                    isDark = isDark,
+                    valueText = "Frosted Glass",
+                    showChevron = false,
+                    showDivider = true
+                )
+
+                GlassGroupItem(
+                    title = "Accent Color",
+                    icon = Icons.Default.Palette,
+                    badgeColor = Color(0xFFFF2D55),
+                    isDark = isDark,
+                    valueText = "Customize",
+                    onClick = { showColorPicker = true },
+                    showDivider = true
+                )
+
+                GlassGroupItem(
+                    title = "Dark Mode",
+                    icon = Icons.Default.DarkMode,
+                    badgeColor = Color(0xFF5856D6),
+                    isDark = isDark,
+                    showChevron = false,
+                    showDivider = false,
+                    trailing = {
+                        Switch(
+                            checked = viewModel.isDarkMode,
+                            onCheckedChange = { viewModel.toggleDarkMode() },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = viewModel.primaryColor
+                            )
+                        )
+                    }
+                )
             }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Section 2: Sound & Playback
+            Text(
+                "AUDIO & CONTROLS",
+                color = sectionHeaderColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+            )
+
+            GlassGroupCard(isDark = isDark) {
+                GlassGroupItem(
+                    title = "Equalizer",
+                    icon = Icons.Default.Equalizer,
+                    badgeColor = Color(0xFFAF52DE),
+                    isDark = isDark,
+                    valueText = "5-Band & Bass",
+                    onClick = { showEqualizerDialog = true },
+                    showDivider = true
+                )
+
+                GlassGroupItem(
+                    title = "Sleep Timer",
+                    icon = Icons.Default.Bedtime,
+                    badgeColor = Color(0xFFFF9500),
+                    isDark = isDark,
+                    valueText = if (viewModel.sleepTimerLeft > 0) "${viewModel.sleepTimerLeft}m" else "Off",
+                    onClick = { showSleepTimerDialog = true },
+                    showDivider = true
+                )
+
+                GlassGroupItem(
+                    title = "Playback Speed",
+                    icon = Icons.Default.Speed,
+                    badgeColor = Color(0xFF34C759),
+                    isDark = isDark,
+                    valueText = "${String.format("%.1fx", playbackSpeed)}",
+                    onClick = { showSpeedDialog = true },
+                    showDivider = true
+                )
+
+                GlassGroupItem(
+                    title = "Volume Step Tuning",
+                    icon = Icons.Default.VolumeUp,
+                    badgeColor = Color(0xFF30B0C7),
+                    isDark = isDark,
+                    valueText = "${(viewModel.volumeStep * 100).toInt()}%",
+                    onClick = { showVolumeStepDialog = true },
+                    showDivider = false
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Section 3: Library & Playlists
+            Text(
+                "LIBRARY & PLAYLISTS",
+                color = sectionHeaderColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+            )
+
+            GlassGroupCard(isDark = isDark) {
+                GlassGroupItem(
+                    title = "Mood Playlists",
+                    icon = Icons.Default.Mood,
+                    badgeColor = Color(0xFFFFCC00),
+                    isDark = isDark,
+                    valueText = "${viewModel.moods.size} Moods",
+                    onClick = { showMoodsManagerDialog = true },
+                    showDivider = true
+                )
+
+                GlassGroupItem(
+                    title = "Auto-Sync Music",
+                    icon = Icons.Default.Sync,
+                    badgeColor = Color(0xFF34C759),
+                    isDark = isDark,
+                    valueText = "Sync Now",
+                    onClick = { viewModel.autoSync(context) },
+                    showDivider = true
+                )
+
+                GlassGroupItem(
+                    title = "Favorite Songs",
+                    icon = Icons.Default.Favorite,
+                    badgeColor = Color(0xFFFF3B30),
+                    isDark = isDark,
+                    valueText = "${viewModel.allSongs.count { it.isFavorite }} Tracks",
+                    onClick = { viewModel.showFavoritesPage = true; onClose() },
+                    showDivider = false
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Section 4: About
+            Text(
+                "ABOUT NEXO",
+                color = sectionHeaderColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+            )
+
+            GlassGroupCard(isDark = isDark) {
+                GlassGroupItem(
+                    title = "App Version",
+                    icon = Icons.Default.Info,
+                    badgeColor = Color(0xFF5856D6),
+                    isDark = isDark,
+                    valueText = "1.0.0 (Build 1)",
+                    showChevron = false,
+                    showDivider = true
+                )
+
+                GlassGroupItem(
+                    title = "Library Size",
+                    icon = Icons.Default.LibraryMusic,
+                    badgeColor = Color(0xFF8E8E93),
+                    isDark = isDark,
+                    valueText = "${viewModel.allSongs.size} Songs",
+                    showChevron = false,
+                    showDivider = false
+                )
+            }
+
+            Spacer(modifier = Modifier.height(36.dp))
         }
     }
 }
@@ -2039,71 +2165,113 @@ fun LibraryView(
         displayedSongs = displayedSongs.filter { it.title.contains(viewModel.searchQuery, true) }
     }
 
-    if (viewModel.allSongs.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    Icons.Default.Sync,
-                    contentDescription = null,
-                    tint = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                    modifier = Modifier.size(64.dp).rotate(if (viewModel.isSyncing) rotation else 0f)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(
-                    onClick = { viewModel.autoSync(context) },
-                    colors = ButtonDefaults.buttonColors(containerColor = viewModel.primaryColor),
-                    shape = RoundedCornerShape(32.dp),
-                    contentPadding = PaddingValues(horizontal = 32.dp, vertical = 16.dp)
-                ) {
-                    Text("Sync Music Now", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                }
-            }
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Pinned top row: Center "+ Add Music" and Right "Sync" button (IMG_1189) with drop shadows
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            // Add Music button placed in center (IMG_1189)
+            GlassPillButton(
+                text = "Add Music",
+                icon = Icons.Default.Add,
+                onClick = { addMusicLauncher.launch("audio/*") },
+                textColor = if (viewModel.isDarkMode) Color.White else Color(0xFF1C1C1E),
+                glassColor = if (viewModel.isDarkMode) Color(0xFF282B3A).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.90f),
+                borderColor = if (viewModel.isDarkMode) Color.White.copy(alpha = 0.18f) else Color.White,
+                shadowElevation = 3.dp,
+                modifier = Modifier.align(Alignment.Center)
+            )
+
+            // Sync button pinned at far right (IMG_1189)
+            GlassCircleButton(
+                icon = Icons.Default.Sync,
+                contentDescription = "Sync",
+                onClick = requestSync,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .rotate(if (viewModel.isSyncing) rotation else 0f),
+                size = 40.dp,
+                iconSize = 22.dp,
+                tint = if (viewModel.isDarkMode) Color.White else Color(0xFF1C1C1E),
+                glassColor = if (viewModel.isDarkMode) Color(0xFF282B3A).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.90f),
+                borderColor = if (viewModel.isDarkMode) Color.White.copy(alpha = 0.18f) else Color.White,
+                shadowElevation = 3.dp
+            )
         }
-    } else {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Pinned top row: Center "+ Add Music" and Right "Sync" button
+
+        if (viewModel.allSongs.isEmpty()) {
             Box(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center
             ) {
-                // Add Music button placed EXACTLY in the center
-                Button(
-                    onClick = { addMusicLauncher.launch("audio/*") },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (theme.isGradient) theme.searchBarColor.copy(alpha = 0.85f) else viewModel.primaryColor,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(24.dp),
-                    contentPadding = PaddingValues(horizontal = 28.dp, vertical = 11.dp),
-                    border = if (theme.isGradient) BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)) else null,
-                    modifier = Modifier.align(Alignment.Center)
-                ) {
-                    Text("+ Add Music", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                }
-
-                // Sync button pinned at far right
-                Box(
+                Surface(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (theme.isGradient) Color.White.copy(alpha = 0.22f)
-                            else viewModel.primaryColor.copy(alpha = 0.12f)
-                        )
-                        .clickable { viewModel.autoSync(context) }
-                        .align(Alignment.CenterEnd),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .shadow(
+                            elevation = 6.dp,
+                            shape = RoundedCornerShape(24.dp),
+                            ambientColor = if (viewModel.isDarkMode) Color.Black else Color(0x20000000),
+                            spotColor = if (viewModel.isDarkMode) Color.Black else Color(0x30000000)
+                        ),
+                    shape = RoundedCornerShape(24.dp),
+                    color = if (viewModel.isDarkMode) Color(0xFF1E202B).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f),
+                    border = BorderStroke(1.dp, if (viewModel.isDarkMode) Color.White.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.95f))
                 ) {
-                    Icon(
-                        Icons.Default.Sync,
-                        contentDescription = "Sync",
-                        tint = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                        modifier = Modifier.size(22.dp).rotate(if (viewModel.isSyncing) rotation else 0f)
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(24.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(viewModel.primaryColor.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Sync,
+                                contentDescription = null,
+                                tint = viewModel.primaryColor,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .rotate(if (viewModel.isSyncing) rotation else 0f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            "Your Library is Empty",
+                            color = if (viewModel.isDarkMode) Color.White else Color(0xFF1C1C1E),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            "Sync your local music files or manually pick audio to start listening.",
+                            color = if (viewModel.isDarkMode) Color(0xFF989AA6) else Color(0xFF6C6C70),
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(20.dp))
+                        Button(
+                            onClick = { viewModel.autoSync(context) },
+                            colors = ButtonDefaults.buttonColors(containerColor = viewModel.primaryColor),
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier.shadow(elevation = 4.dp, shape = RoundedCornerShape(24.dp)),
+                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
+                        ) {
+                            Icon(Icons.Default.Sync, contentDescription = null, tint = Color.White)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Sync Music Now", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                    }
                 }
             }
-
+        } else {
             // Songs scroll smoothly beneath sticky buttons
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 SongList(viewModel, displayedSongs, surfaceColor, textColor)
@@ -2292,7 +2460,7 @@ fun MoodsView(viewModel: MusicViewModel, theme: NexoTheme, surfaceColor: Color, 
                         )
                         .pointerInput(Unit) {
                             detectTapGestures(
-                                onTap = { selectedMood = mood },
+                                onTap = { viewModel.selectedMoodDetail = mood },
                                 onLongPress = { menuExpandedMoodId = mood.id }
                             )
                         },
@@ -2349,138 +2517,260 @@ fun ConvertView(
     textColor: Color,
     addVideoLauncher: androidx.activity.result.ActivityResultLauncher<String>
 ) {
-    Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(modifier = Modifier.height(40.dp))
-        Button(
-            onClick = { addVideoLauncher.launch("video/*") },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (theme.isGradient) theme.searchBarColor.copy(alpha = 0.9f) else viewModel.primaryColor
-            ),
+    val isDark = viewModel.isDarkMode
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Top
+    ) {
+        Spacer(modifier = Modifier.height(20.dp))
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(
+                    elevation = 6.dp,
+                    shape = RoundedCornerShape(24.dp),
+                    ambientColor = if (isDark) Color.Black else Color(0x20000000),
+                    spotColor = if (isDark) Color.Black else Color(0x30000000)
+                ),
             shape = RoundedCornerShape(24.dp),
-            contentPadding = PaddingValues(horizontal = 32.dp, vertical = 16.dp),
-            border = if (theme.isGradient) BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)) else null
+            color = if (isDark) Color(0xFF1E202B).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f),
+            border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.95f))
         ) {
-            Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = Color.White)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Add Video (Convert to Audio)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(viewModel.primaryColor.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.VideoLibrary,
+                        contentDescription = null,
+                        tint = viewModel.primaryColor,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    "Video to Audio Converter",
+                    color = if (isDark) Color.White else Color(0xFF1C1C1E),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "Select any video from your device. It will automatically convert and play in your music library as an audio track.",
+                    color = if (isDark) Color(0xFF989AA6) else Color(0xFF6C6C70),
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Button(
+                    onClick = { addVideoLauncher.launch("video/*") },
+                    colors = ButtonDefaults.buttonColors(containerColor = viewModel.primaryColor),
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.shadow(elevation = 4.dp, shape = RoundedCornerShape(24.dp)),
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, tint = Color.White)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Choose Video File", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+            }
         }
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            "Videos added will instantly play as audio tracks in your library.",
-            color = if (theme.isGradient) Color.White.copy(alpha = 0.8f) else TextGrey,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 32.dp)
-        )
     }
 }
 
 @Composable
 fun SongList(viewModel: MusicViewModel, songs: List<SongEntity>, surfaceColor: Color, textColor: Color) {
     val theme = getAppTheme(viewModel.currentThemeId)
+    val isDark = viewModel.isDarkMode
     var longPressedSong by remember { mutableStateOf<SongEntity?>(null) }
     val currentSong by AudioController.currentSong.collectAsState()
     val isPlaying by AudioController.isPlaying.collectAsState()
 
+    // Glassmorphic Pop-up Dialog (IMG_1188)
     if (longPressedSong != null) {
         var showRename by remember { mutableStateOf(false) }
         var showMoodSelect by remember { mutableStateOf(false) }
-        val dialogTextColor = if (theme.isGradient) Color.White else (if (viewModel.isDarkMode) TextLight else TextDark)
+        val dialogTextColor = if (isDark) Color.White else Color(0xFF1C1C1E)
 
         NexoDialog(viewModel, onDismiss = { longPressedSong = null }) {
             if (showRename) {
                 var newName by remember { mutableStateOf(longPressedSong!!.title) }
-                Text("Rename Song", color = dialogTextColor, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(16.dp))
+                Text("Rename Track", color = dialogTextColor, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(14.dp))
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
+                    singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = viewModel.primaryColor,
-                        unfocusedBorderColor = if (theme.isGradient) Color.White.copy(alpha = 0.5f) else Color(0xFFCCCCCC),
+                        unfocusedBorderColor = if (isDark) Color.White.copy(alpha = 0.3f) else Color.LightGray,
                         focusedTextColor = dialogTextColor,
                         unfocusedTextColor = dialogTextColor
-                    )
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
                 )
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = { longPressedSong = null }) {
-                        Text("Cancel", color = if (theme.isGradient) Color.White else TextGrey)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
+                Spacer(modifier = Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+                    GlassPillButton(
+                        text = "Cancel",
+                        onClick = { longPressedSong = null },
+                        textColor = if (isDark) Color.White else Color(0xFF1C1C1E),
+                        glassColor = if (isDark) Color(0xFF2B2E3C) else Color(0xFFE8EAF0),
+                        borderColor = Color.Transparent
+                    )
+                    GlassPillButton(
+                        text = "Save",
                         onClick = {
-                            viewModel.updateSong(longPressedSong!!.copy(title = newName))
+                            if (newName.isNotBlank()) {
+                                viewModel.updateSong(longPressedSong!!.copy(title = newName))
+                            }
                             longPressedSong = null
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = viewModel.primaryColor)
-                    ) { Text("Save", color = Color.White) }
+                        glassColor = viewModel.primaryColor,
+                        borderColor = Color.White.copy(alpha = 0.5f)
+                    )
                 }
             } else if (showMoodSelect) {
-                Text("Add to Mood", color = dialogTextColor, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(16.dp))
-                LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
+                Text("Add to Mood / Playlist", color = dialogTextColor, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(14.dp))
+                LazyColumn(modifier = Modifier.heightIn(max = 240.dp).fillMaxWidth()) {
                     itemsIndexed(viewModel.moods) { _, mood ->
-                        Text(
-                            text = mood.name,
-                            color = dialogTextColor,
-                            fontSize = 16.sp,
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
                                     viewModel.addSongToMood(longPressedSong!!.id, mood.id)
                                     longPressedSong = null
                                 }
-                                .padding(vertical = 12.dp, horizontal = 8.dp)
+                                .padding(vertical = 12.dp, horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(viewModel.primaryColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Mood, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Text(
+                                text = mood.name,
+                                color = dialogTextColor,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(18.dp))
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 64.dp),
+                            color = if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E5EA).copy(alpha = 0.7f),
+                            thickness = 0.8.dp
                         )
                     }
                 }
             } else {
-                Text(
-                    longPressedSong!!.title,
-                    color = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-
-                val options = listOf(
-                    if (longPressedSong!!.isPinned) "Unpin" else "Pin",
-                    "Rename",
-                    "Add to Mood",
-                    if (longPressedSong!!.isFavorite) "Remove Favourite" else "Add to Favourite",
-                    "Delete"
-                )
-                options.forEach { opt ->
-                    Text(
-                        text = opt,
-                        color = dialogTextColor,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
+                // Header with squircle badge matching IMG_1188
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                when (opt) {
-                                    "Pin", "Unpin" -> {
-                                        viewModel.updateSong(longPressedSong!!.copy(isPinned = !longPressedSong!!.isPinned))
-                                        longPressedSong = null
-                                    }
-                                    "Rename" -> showRename = true
-                                    "Add to Mood" -> showMoodSelect = true
-                                    "Add to Favourite", "Remove Favourite" -> {
-                                        viewModel.updateSong(longPressedSong!!.copy(isFavorite = !longPressedSong!!.isFavorite))
-                                        longPressedSong = null
-                                    }
-                                    "Delete" -> {
-                                        viewModel.deleteSong(longPressedSong!!)
-                                        longPressedSong = null
-                                    }
-                                }
-                            }
-                            .padding(vertical = 12.dp)
-                    )
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(viewModel.primaryColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = longPressedSong!!.title,
+                            color = dialogTextColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (longPressedSong!!.isFavorite) "Favorite Song • Nexo Audio" else "Track in Library • Nexo Audio",
+                            color = if (isDark) Color(0xFF989AA6) else Color(0xFF8E8E93),
+                            fontSize = 12.sp
+                        )
+                    }
                 }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(
+                    color = if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E5EA).copy(alpha = 0.7f),
+                    thickness = 0.8.dp
+                )
+
+                // Action rows with clean outline icons and subtle dividers matching IMG_1188
+                GlassPopupActionRow(
+                    title = if (longPressedSong!!.isPinned) "Unpin from Top" else "Pin to Top",
+                    icon = Icons.Outlined.PushPin,
+                    isDark = isDark,
+                    onClick = {
+                        viewModel.updateSong(longPressedSong!!.copy(isPinned = !longPressedSong!!.isPinned))
+                        longPressedSong = null
+                    }
+                )
+
+                GlassPopupActionRow(
+                    title = "Rename Track",
+                    icon = Icons.Outlined.Edit,
+                    isDark = isDark,
+                    onClick = { showRename = true }
+                )
+
+                GlassPopupActionRow(
+                    title = "Add to Mood / Playlist",
+                    icon = Icons.Outlined.PlaylistAdd,
+                    isDark = isDark,
+                    onClick = { showMoodSelect = true }
+                )
+
+                GlassPopupActionRow(
+                    title = if (longPressedSong!!.isFavorite) "Remove from Favorites" else "Add to Favorites",
+                    icon = if (longPressedSong!!.isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    isDark = isDark,
+                    tint = if (longPressedSong!!.isFavorite) Color(0xFFFF2D55) else null,
+                    onClick = {
+                        viewModel.updateSong(longPressedSong!!.copy(isFavorite = !longPressedSong!!.isFavorite))
+                        longPressedSong = null
+                    }
+                )
+
+                GlassPopupActionRow(
+                    title = "Delete Track",
+                    icon = Icons.Outlined.Delete,
+                    isDark = isDark,
+                    tint = Color(0xFFFF3B30),
+                    showDivider = false,
+                    onClick = {
+                        viewModel.deleteSong(longPressedSong!!)
+                        longPressedSong = null
+                    }
+                )
             }
         }
     }
@@ -2489,7 +2779,7 @@ fun SongList(viewModel: MusicViewModel, songs: List<SongEntity>, surfaceColor: C
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 "Nothing here yet",
-                color = if (theme.isGradient) Color.White.copy(alpha = 0.7f) else TextGrey,
+                color = if (isDark) Color.White.copy(alpha = 0.6f) else TextGrey,
                 fontSize = 17.sp
             )
         }
@@ -2504,39 +2794,33 @@ fun SongList(viewModel: MusicViewModel, songs: List<SongEntity>, surfaceColor: C
                 val context = LocalContext.current
                 LaunchedEffect(song.uriString) { albumArt = ArtCache.get(context, song.uriString) }
 
-                // Card styling
-                val cardShape = RoundedCornerShape(20.dp)
-                val cardModifier = if (theme.isGradient) {
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 5.dp)
-                        .then(
-                            if (theme.cardBrush != null) Modifier.background(theme.cardBrush, cardShape)
-                            else Modifier.background(theme.cardColor, cardShape)
-                        )
-                        .border(1.2.dp, theme.cardBorderColor, cardShape)
+                // Frosted Glass Card Styling (IMG_1189, IMG_1190)
+                val cardShape = RoundedCornerShape(18.dp)
+                val cardBg = if (isSelected) {
+                    viewModel.primaryColor.copy(alpha = if (isDark) 0.22f else 0.14f)
                 } else {
-                    // Default Red & White: SOLID clean card, NO glassmorphism
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 5.dp)
-                        .background(
-                            if (isSelected) RedPrimary.copy(alpha = 0.08f)
-                            else (if (viewModel.isDarkMode) SurfaceDarker else Color.White),
-                            RoundedCornerShape(16.dp)
-                        )
-                        .border(
-                            1.dp,
-                            if (isSelected) RedPrimary.copy(alpha = 0.5f)
-                            else (if (viewModel.isDarkMode) Color(0xFF2E2E2E) else Color(0xFFEEEEEE)),
-                            RoundedCornerShape(16.dp)
-                        )
+                    if (isDark) Color(0xFF1B1D26).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.85f)
+                }
+                val cardBorderColor = if (isSelected) {
+                    viewModel.primaryColor.copy(alpha = 0.65f)
+                } else {
+                    if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.95f)
                 }
 
                 val isThisPlaying = isSelected && isPlaying
 
                 Row(
-                    modifier = cardModifier
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 5.dp)
+                        .shadow(
+                            elevation = if (isSelected) 4.dp else 2.dp,
+                            shape = cardShape,
+                            ambientColor = if (isDark) Color.Black else Color(0x18000000),
+                            spotColor = if (isDark) Color.Black else Color(0x25000000)
+                        )
+                        .background(cardBg, cardShape)
+                        .border(1.2.dp, cardBorderColor, cardShape)
                         .animateContentSize(
                             animationSpec = spring(
                                 dampingRatio = Spring.DampingRatioLowBouncy,
@@ -2565,8 +2849,8 @@ fun SongList(viewModel: MusicViewModel, songs: List<SongEntity>, surfaceColor: C
                                 contentScale = ContentScale.Crop
                             )
                         } else {
-                            val badgeBg = if (theme.isGradient) Color.White else viewModel.primaryColor.copy(alpha = 0.12f)
-                            val badgeText = if (theme.isGradient) Color(0xFF1E1E1E) else viewModel.primaryColor
+                            val badgeBg = if (isDark) Color(0xFF282B38) else viewModel.primaryColor.copy(alpha = 0.12f)
+                            val badgeText = if (isDark) Color.White else viewModel.primaryColor
                             val displayNum = if (song.id in 1..999) "${song.id}" else "${index + 1}"
 
                             Box(
@@ -2588,7 +2872,6 @@ fun SongList(viewModel: MusicViewModel, songs: List<SongEntity>, surfaceColor: C
                             }
                         }
 
-                        // User request 5: 50% transparent overlay with animated waves over playing song logo
                         if (isThisPlaying) {
                             Box(
                                 modifier = Modifier
@@ -2606,7 +2889,7 @@ fun SongList(viewModel: MusicViewModel, songs: List<SongEntity>, surfaceColor: C
 
                     Text(
                         text = song.title,
-                        color = if (theme.isGradient) Color.White else (if (isSelected) viewModel.primaryColor else textColor),
+                        color = if (isSelected) viewModel.primaryColor else (if (isDark) Color(0xFFF2F4F8) else Color(0xFF1C1C1E)),
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                         fontSize = 15.sp,
                         maxLines = 1,
@@ -2619,10 +2902,24 @@ fun SongList(viewModel: MusicViewModel, songs: List<SongEntity>, surfaceColor: C
                         Icon(
                             Icons.Filled.Favorite,
                             contentDescription = "Favorite",
-                            tint = if (theme.isGradient) Color.White else viewModel.primaryColor,
+                            tint = Color(0xFFFF2D55),
                             modifier = Modifier.size(20.dp)
                         )
                     }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    // 3-dots Glass Options Button
+                    GlassCircleButton(
+                        icon = Icons.Default.MoreVert,
+                        contentDescription = "Options",
+                        onClick = { longPressedSong = song },
+                        size = 32.dp,
+                        iconSize = 18.dp,
+                        tint = if (isDark) Color(0xFF8E92A2) else Color(0xFF8E8E93),
+                        glassColor = Color.Transparent,
+                        borderColor = Color.Transparent
+                    )
                 }
             }
         }
@@ -2984,16 +3281,38 @@ fun FullScreenPlayer(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                IconButton(onClick = { AudioController.toggleRepeat(); viewModel.savePrefs() }) {
+                val isFullModeActive = repeatMode != RepeatMode.ALL
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .shadow(
+                            elevation = 4.dp,
+                            shape = CircleShape,
+                            ambientColor = Color(0x35000000),
+                            spotColor = Color(0x45000000)
+                        )
+                        .clip(CircleShape)
+                        .background(
+                            if (isFullModeActive) viewModel.primaryColor.copy(alpha = 0.30f)
+                            else Color.White.copy(alpha = 0.15f)
+                        )
+                        .border(
+                            1.2.dp,
+                            if (isFullModeActive) viewModel.primaryColor else Color.White.copy(alpha = 0.35f),
+                            CircleShape
+                        )
+                        .clickable { AudioController.toggleRepeat(); viewModel.savePrefs() },
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = when (repeatMode) {
                             RepeatMode.ALL -> Icons.Default.Repeat
                             RepeatMode.ONE -> Icons.Default.RepeatOne
                             RepeatMode.SHUFFLE -> Icons.Default.Shuffle
                         },
-                        contentDescription = "Repeat",
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
+                        contentDescription = "Repeat: ${repeatMode.name}",
+                        tint = if (isFullModeActive) viewModel.primaryColor else Color.White,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
 
@@ -3190,10 +3509,7 @@ fun BottomPlayer(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(bottom = 6.dp)
+        modifier = Modifier.fillMaxWidth()
     ) {
         // User request:
         // "Circle Baar hai use vahi rehne do aur Jahan per main remove likha hun use tum remove kardo
@@ -3208,25 +3524,31 @@ fun BottomPlayer(
                     .padding(horizontal = 20.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // CIRCLE BAAR: Rotating disc / icon, text is completely removed, taps open Full Screen Player
+                // CIRCLE BAAR: Rotating disc / icon with shadow, taps open Full Screen Player
                 Box(
                     modifier = Modifier
                         .size(46.dp)
+                        .shadow(
+                            elevation = 6.dp,
+                            shape = CircleShape,
+                            ambientColor = Color(0x30000000),
+                            spotColor = Color(0x40000000)
+                        )
                         .clip(CircleShape)
                         .background(
-                            if (theme.isGradient) {
+                            if (viewModel.isDarkMode) {
                                 Brush.radialGradient(
                                     listOf(Color.White.copy(alpha = 0.35f), Color.White.copy(alpha = 0.15f))
                                 )
                             } else {
                                 Brush.radialGradient(
-                                    listOf(viewModel.primaryColor.copy(alpha = 0.15f), Color.White)
+                                    listOf(viewModel.primaryColor.copy(alpha = 0.20f), Color.White)
                                 )
                             }
                         )
                         .border(
                             1.5.dp,
-                            if (theme.isGradient) Color.White.copy(alpha = 0.75f) else viewModel.primaryColor.copy(alpha = 0.7f),
+                            if (viewModel.isDarkMode) Color.White.copy(alpha = 0.75f) else viewModel.primaryColor.copy(alpha = 0.7f),
                             CircleShape
                         )
                         .rotate(rotatingAngle)
@@ -3256,104 +3578,156 @@ fun BottomPlayer(
 
         Spacer(modifier = Modifier.height(2.dp))
 
-        // FLOW BAAR: "Sabse pehle flow baar ko halka sa niche karo"
-        val playerBrush = theme.playerBrush
-        val playerBg = if (theme.isGradient) theme.playerBackground else (if (viewModel.isDarkMode) SurfaceDarker else Color.White)
+        // FLOW BAAR: Elevated with prominent shadow, background extends completely to bottom
+        val isDark = viewModel.isDarkMode
+        val playerBg = if (isDark) Color(0xFF1B1D27) else Color.White
+        val playerBorder = if (isDark) Color.White.copy(alpha = 0.14f) else Color(0xFFE5E7EB)
 
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(
+                    elevation = 16.dp,
+                    shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+                    ambientColor = if (isDark) Color.Black else Color(0x35000000),
+                    spotColor = if (isDark) Color.Black else Color(0x45000000)
+                ),
             shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-            color = if (playerBrush != null) Color.Transparent else playerBg,
-            shadowElevation = if (theme.isGradient) 0.dp else 8.dp
+            color = playerBg,
+            border = BorderStroke(1.dp, playerBorder),
+            shadowElevation = 16.dp
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (playerBrush != null) Modifier.background(playerBrush)
-                        else Modifier.background(playerBg)
-                    )
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                    .background(playerBg)
+                    .navigationBarsPadding()
+                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Progress Slider & Timers
+                    // Progress Slider & Timers with high contrast
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             formatTime(currentPosition),
-                            color = if (theme.isGradient) Color.White.copy(alpha = 0.85f) else textColor,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
+                            color = if (isDark) Color(0xFFD1D5DB) else Color(0xFF4B5563),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Slider(
                             value = currentPosition.toFloat(),
                             onValueChange = { AudioController.seekTo(it.toInt()) },
                             valueRange = 0f..max(1f, duration.toFloat()),
                             modifier = Modifier.weight(1f),
                             colors = SliderDefaults.colors(
-                                thumbColor = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                                activeTrackColor = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                                inactiveTrackColor = if (theme.isGradient) Color.White.copy(alpha = 0.35f) else Color(0xFFE0E0E0)
+                                thumbColor = viewModel.primaryColor,
+                                activeTrackColor = viewModel.primaryColor,
+                                inactiveTrackColor = if (isDark) Color.White.copy(alpha = 0.25f) else Color(0xFFD1D5DB)
                             )
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             formatTime(duration),
-                            color = if (theme.isGradient) Color.White.copy(alpha = 0.85f) else textColor,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
+                            color = if (isDark) Color(0xFFD1D5DB) else Color(0xFF4B5563),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
-                    // Playback Buttons
+                    // Playback Buttons with shadows and high contrast
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        OutlinedButton(
-                            onClick = { AudioController.toggleRepeat(); viewModel.savePrefs() },
-                            shape = RoundedCornerShape(50),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            border = BorderStroke(1.dp, if (theme.isGradient) Color.White.copy(alpha = 0.6f) else TextGrey),
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Text(
-                                repeatMode.name,
-                                color = if (theme.isGradient) Color.White else TextGrey,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                        // One, Shuffle, All Repeat Mode Button with polished UI and drop shadow
+                        val (modeIcon, modeLabel) = when (repeatMode) {
+                            RepeatMode.ALL -> Pair(Icons.Default.Repeat, "All")
+                            RepeatMode.ONE -> Pair(Icons.Default.RepeatOne, "One")
+                            RepeatMode.SHUFFLE -> Pair(Icons.Default.Shuffle, "Shuffle")
+                        }
+                        val isModeActive = repeatMode != RepeatMode.ALL
+                        val modeTintColor = if (isModeActive) {
+                            viewModel.primaryColor
+                        } else {
+                            if (isDark) Color.White else Color(0xFF1C1C1E)
+                        }
+                        val modeBgColor = if (isModeActive) {
+                            viewModel.primaryColor.copy(alpha = if (isDark) 0.22f else 0.14f)
+                        } else {
+                            if (isDark) Color(0xFF262938).copy(alpha = 0.90f) else Color(0xFFF3F4F8)
+                        }
+                        val modeBorderColor = if (isModeActive) {
+                            viewModel.primaryColor.copy(alpha = 0.80f)
+                        } else {
+                            if (isDark) Color.White.copy(alpha = 0.18f) else Color(0xFFD6D8E1)
                         }
 
-                        IconButton(onClick = { AudioController.playPrevious() }) {
+                        Surface(
+                            onClick = { AudioController.toggleRepeat(); viewModel.savePrefs() },
+                            shape = RoundedCornerShape(16.dp),
+                            color = modeBgColor,
+                            border = BorderStroke(1.2.dp, modeBorderColor),
+                            modifier = Modifier
+                                .height(34.dp)
+                                .widthIn(min = 76.dp)
+                                .shadow(
+                                    elevation = 4.dp,
+                                    shape = RoundedCornerShape(16.dp),
+                                    ambientColor = if (isDark) Color.Black else Color(0x30000000),
+                                    spotColor = if (isDark) Color.Black else Color(0x40000000)
+                                )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = modeIcon,
+                                    contentDescription = "Repeat Mode: $modeLabel",
+                                    tint = modeTintColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = modeLabel,
+                                    color = modeTintColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { AudioController.playPrevious() },
+                            modifier = Modifier.size(40.dp)
+                        ) {
                             Icon(
                                 Icons.Default.SkipPrevious,
                                 contentDescription = "Previous",
-                                tint = if (theme.isGradient) Color.White else textColor,
+                                tint = if (isDark) Color.White else Color(0xFF1C1C1E),
                                 modifier = Modifier.size(30.dp)
                             )
                         }
 
                         Box(
                             modifier = Modifier
-                                .size(54.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (theme.isGradient) {
-                                        Brush.radialGradient(
-                                            listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.20f))
-                                        )
-                                    } else {
-                                        Brush.radialGradient(
-                                            listOf(viewModel.primaryColor, viewModel.primaryColor)
-                                        )
-                                    }
+                                .size(56.dp)
+                                .shadow(
+                                    elevation = 6.dp,
+                                    shape = CircleShape,
+                                    ambientColor = Color(0x35000000),
+                                    spotColor = Color(0x45000000)
                                 )
-                                .border(1.5.dp, if (theme.isGradient) Color.White.copy(alpha = 0.75f) else Color.Transparent, CircleShape)
+                                .clip(CircleShape)
+                                .background(viewModel.primaryColor)
+                                .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
                                 .clickable { AudioController.togglePlayPause() },
                             contentAlignment = Alignment.Center
                         ) {
@@ -3361,45 +3735,51 @@ fun BottomPlayer(
                                 imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                 contentDescription = "Play/Pause",
                                 tint = Color.White,
-                                modifier = Modifier.size(30.dp)
+                                modifier = Modifier.size(32.dp)
                             )
                         }
 
-                        IconButton(onClick = { AudioController.playNext() }) {
+                        IconButton(
+                            onClick = { AudioController.playNext() },
+                            modifier = Modifier.size(40.dp)
+                        ) {
                             Icon(
                                 Icons.Default.SkipNext,
                                 contentDescription = "Next",
-                                tint = if (theme.isGradient) Color.White else textColor,
+                                tint = if (isDark) Color.White else Color(0xFF1C1C1E),
                                 modifier = Modifier.size(30.dp)
                             )
                         }
 
-                        IconButton(onClick = { showSpeedSettings = true }) {
+                        IconButton(
+                            onClick = { showSpeedSettings = true },
+                            modifier = Modifier.size(40.dp)
+                        ) {
                             Icon(
                                 Icons.Default.Apps,
                                 contentDescription = "Speed",
-                                tint = if (theme.isGradient) Color.White else textColor,
+                                tint = if (isDark) Color.White else Color(0xFF1C1C1E),
                                 modifier = Modifier.size(24.dp)
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
-                    // Volume Controls
+                    // Volume Controls with high contrast and smooth slider
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             Icons.Default.Settings,
                             contentDescription = "Settings",
-                            tint = if (theme.isGradient) Color.White.copy(alpha = 0.65f) else Color(0xFFA0B2C6),
-                            modifier = Modifier.size(18.dp).clickable { showVolumeSettings = true }
+                            tint = if (isDark) Color(0xFF989AA6) else Color(0xFF6C6C70),
+                            modifier = Modifier.size(20.dp).clickable { showVolumeSettings = true }
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Icon(
                             Icons.Default.Remove,
                             contentDescription = "Volume Down",
-                            tint = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                            modifier = Modifier.size(18.dp).clickable {
+                            tint = viewModel.primaryColor,
+                            modifier = Modifier.size(20.dp).clickable {
                                 AudioController.updateVolume(max(0f, volume - viewModel.volumeStep))
                                 viewModel.savePrefs()
                             }
@@ -3410,17 +3790,17 @@ fun BottomPlayer(
                             onValueChange = { AudioController.updateVolume(it); viewModel.savePrefs() },
                             modifier = Modifier.weight(1f),
                             colors = SliderDefaults.colors(
-                                thumbColor = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                                activeTrackColor = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                                inactiveTrackColor = if (theme.isGradient) Color.White.copy(alpha = 0.35f) else Color(0xFFE0E0E0)
+                                thumbColor = viewModel.primaryColor,
+                                activeTrackColor = viewModel.primaryColor,
+                                inactiveTrackColor = if (isDark) Color.White.copy(alpha = 0.25f) else Color(0xFFD1D5DB)
                             )
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(
                             Icons.Default.Add,
                             contentDescription = "Volume Up",
-                            tint = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                            modifier = Modifier.size(18.dp).clickable {
+                            tint = viewModel.primaryColor,
+                            modifier = Modifier.size(20.dp).clickable {
                                 AudioController.updateVolume(min(1f, volume + viewModel.volumeStep))
                                 viewModel.savePrefs()
                             }
@@ -3428,10 +3808,10 @@ fun BottomPlayer(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             "${(volume * 100).toInt()}%",
-                            color = if (theme.isGradient) Color.White else viewModel.primaryColor,
+                            color = if (isDark) Color.White else Color(0xFF1C1C1E),
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            modifier = Modifier.width(34.dp),
+                            fontSize = 13.sp,
+                            modifier = Modifier.width(36.dp),
                             textAlign = TextAlign.End
                         )
                     }
@@ -3452,6 +3832,9 @@ fun EqualizerView(
     val bands = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz")
     val defaultLevels = listOf(0.2f, 0.5f, 0.4f, 0.7f, 0.6f)
     var levels by remember { mutableStateOf(defaultLevels) }
+    val isDark = viewModel.isDarkMode
+    val eqTextColor = if (isDark) Color.White else Color(0xFF1C1C1E)
+    val eqSubTextColor = if (isDark) Color(0xFF989AA6) else Color(0xFF6C6C70)
     
     Column(
         modifier = Modifier
@@ -3466,7 +3849,7 @@ fun EqualizerView(
         ) {
             Text(
                 "Equalizer",
-                color = if (theme.isGradient) Color.White else textColor,
+                color = eqTextColor,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -3475,14 +3858,14 @@ fun EqualizerView(
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "Close",
-                        tint = if (theme.isGradient) Color.White else textColor
+                        tint = eqTextColor
                     )
                 }
             }
         }
         Text(
             "Adjust frequencies for the perfect sound",
-            color = if (theme.isGradient) Color.White.copy(alpha = 0.7f) else TextGrey,
+            color = eqSubTextColor,
             fontSize = 13.sp,
             modifier = Modifier.align(Alignment.Start)
         )
@@ -3501,7 +3884,7 @@ fun EqualizerView(
                 ) {
                     Text(
                         "${(levels[index] * 100).toInt()}%",
-                        color = if (theme.isGradient) Color.White.copy(alpha = 0.9f) else textColor,
+                        color = eqTextColor,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -3538,9 +3921,9 @@ fun EqualizerView(
                                     }
                                 },
                             colors = SliderDefaults.colors(
-                                thumbColor = if (theme.isGradient) Color.White else viewModel.primaryColor,
-                                activeTrackColor = if (theme.isGradient) Color.White.copy(alpha = 0.8f) else viewModel.primaryColor.copy(alpha = 0.8f),
-                                inactiveTrackColor = if (theme.isGradient) Color.White.copy(alpha = 0.3f) else TextGrey.copy(alpha = 0.3f)
+                                thumbColor = viewModel.primaryColor,
+                                activeTrackColor = viewModel.primaryColor,
+                                inactiveTrackColor = if (isDark) Color.White.copy(alpha = 0.25f) else Color(0xFFD1D5DB)
                             )
                         )
                     }
@@ -3548,7 +3931,7 @@ fun EqualizerView(
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         bandName,
-                        color = if (theme.isGradient) Color.White.copy(alpha = 0.7f) else TextGrey,
+                        color = eqSubTextColor,
                         fontSize = 12.sp
                     )
                 }
@@ -3560,19 +3943,278 @@ fun EqualizerView(
         Button(
             onClick = { levels = defaultLevels },
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (theme.isGradient) Color.White.copy(alpha = 0.2f) else surfaceColor,
-                contentColor = if (theme.isGradient) Color.White else textColor
+                containerColor = if (isDark) Color(0xFF282B3A) else Color(0xFFE5E7EB),
+                contentColor = eqTextColor
             ),
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .bounceClick()
+                .shadow(2.dp, RoundedCornerShape(20.dp))
                 .border(
                     1.dp,
-                    if (theme.isGradient) Color.White.copy(alpha = 0.4f) else TextGrey.copy(alpha = 0.2f),
+                    if (isDark) Color.White.copy(alpha = 0.15f) else Color.White,
                     RoundedCornerShape(20.dp)
                 )
         ) {
             Text("Reset to Default", modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
+    }
+}
+
+@Composable
+fun ButtonSelectionBubbleSegmentedControl(
+    selectedTab: Int,
+    pagerState: PagerState,
+    onTabSelected: (Int) -> Unit,
+    primaryColor: Color,
+    isDarkMode: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .testTag("button_selection_bubble_container"),
+        contentAlignment = Alignment.Center
+    ) {
+        val outerPadding = 4.dp
+        val availableWidth = maxWidth - (outerPadding * 2)
+        val tabWidth = availableWidth / 3
+        val tabWidthPx = with(density) { tabWidth.toPx() }
+
+        var isDragging by remember { mutableStateOf(false) }
+        var dragOffsetFraction by remember { mutableFloatStateOf(selectedTab.toFloat()) }
+
+        LaunchedEffect(pagerState.currentPage, pagerState.currentPageOffsetFraction, isDragging) {
+            if (!isDragging) {
+                dragOffsetFraction = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
+            }
+        }
+
+        val currentPosition = if (isDragging) {
+            dragOffsetFraction.coerceIn(0f, 2f)
+        } else {
+            (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
+        }
+
+        val bubbleOffset = tabWidth * currentPosition
+
+        val containerBg = if (isDarkMode) Color(0xFF1C1E29).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f)
+        val containerBorder = if (isDarkMode) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.95f)
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = containerBg,
+            border = BorderStroke(1.dp, containerBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .shadow(
+                    elevation = 4.dp,
+                    shape = RoundedCornerShape(16.dp),
+                    ambientColor = Color(0x18000000),
+                    spotColor = Color(0x25000000)
+                )
+                .pointerInput(tabWidthPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val totalW = size.width.toFloat()
+                        val segW = totalW / 3f
+                        var isDrag = false
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                if (!isDrag) {
+                                    val tappedIndex = (change.position.x / segW).toInt().coerceIn(0, 2)
+                                    onTabSelected(tappedIndex)
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(tappedIndex)
+                                    }
+                                } else {
+                                    val finalIndex = dragOffsetFraction.roundToInt().coerceIn(0, 2)
+                                    isDragging = false
+                                    onTabSelected(finalIndex)
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(finalIndex)
+                                    }
+                                }
+                                change.consume()
+                                break
+                            }
+
+                            val diff = kotlin.math.abs(change.position.x - down.position.x)
+                            if (diff > 8f) {
+                                isDrag = true
+                                isDragging = true
+                                val fraction = (change.position.x / segW - 0.5f).coerceIn(0f, 2f)
+                                dragOffsetFraction = fraction
+                                change.consume()
+                            }
+                        }
+                    }
+                }
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(outerPadding)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = bubbleOffset)
+                        .width(tabWidth)
+                        .fillMaxHeight()
+                        .shadow(
+                            elevation = 4.dp,
+                            shape = RoundedCornerShape(12.dp),
+                            ambientColor = Color(0x35000000),
+                            spotColor = Color(0x45000000)
+                        )
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(primaryColor)
+                        .border(
+                            1.dp,
+                            Color.White.copy(alpha = 0.35f),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .testTag("button_selection_bubble")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val tabs = listOf("Library", "Moods", "Convert")
+                    tabs.forEachIndexed { index, title ->
+                        val distanceToBubble = kotlin.math.abs(currentPosition - index)
+                        val isBubbleNear = distanceToBubble < 0.5f
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("tab_${title.lowercase()}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = title,
+                                color = if (isBubbleNear) {
+                                    Color.White
+                                } else {
+                                    if (isDarkMode) Color(0xFF989AA6) else Color(0xFF6C6C70)
+                                },
+                                fontWeight = if (isBubbleNear) FontWeight.Bold else FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FullScreenMoodDetail(
+    viewModel: MusicViewModel,
+    mood: MoodEntity,
+    theme: NexoTheme,
+    surfaceColor: Color,
+    textColor: Color,
+    onClose: () -> Unit,
+    sharedDiscAngle: Float = 0f
+) {
+    BackHandler { onClose() }
+    val isDark = viewModel.isDarkMode
+    var moodSongs by remember { mutableStateOf(emptyList<SongEntity>()) }
+    LaunchedEffect(mood.id, viewModel.allSongs) {
+        moodSongs = viewModel.getSongsForMoodSync(mood.id)
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = { BottomPlayer(viewModel, theme, surfaceColor, textColor, rotatingAngle = sharedDiscAngle) }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .shadow(
+                        elevation = 6.dp,
+                        shape = RoundedCornerShape(26.dp),
+                        ambientColor = if (isDark) Color.Black else Color(0x22000000),
+                        spotColor = if (isDark) Color.Black else Color(0x30000000)
+                    ),
+                shape = RoundedCornerShape(26.dp),
+                color = if (isDark) Color(0xFF1B1D28).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.95f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GlassCircleButton(
+                        icon = Icons.Default.ChevronLeft,
+                        contentDescription = "Back",
+                        onClick = onClose,
+                        glassColor = if (isDark) Color(0xFF282B3A).copy(alpha = 0.85f) else Color(0xFFF3F4F8),
+                        borderColor = if (isDark) Color.White.copy(alpha = 0.18f) else Color.White,
+                        tint = textColor,
+                        size = 40.dp,
+                        iconSize = 22.dp,
+                        shadowElevation = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        mood.name,
+                        color = textColor,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            if (moodSongs.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "No songs in this mood yet.\nLong-press any song in Library to add it here!",
+                        color = if (isDark) Color.White.copy(alpha = 0.7f) else TextGrey,
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(32.dp)
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    SongList(viewModel, moodSongs, surfaceColor, textColor)
+                }
+            }
         }
     }
 }
