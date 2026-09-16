@@ -13,6 +13,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
@@ -23,6 +24,8 @@ import android.os.IBinder
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -227,6 +230,57 @@ val FrostedGlassDarkBrush = Brush.verticalGradient(
     )
 )
 
+// Rose Blossom Theme Brush (blush pink pastels)
+val RoseBlossomLightBrush = Brush.verticalGradient(
+    listOf(
+        Color(0xFFFFF0F2), // Soft Rose petal blush
+        Color(0xFFFFE3E7), // Romantic pastel pink
+        Color(0xFFFFF5F6)
+    )
+)
+
+val RoseBlossomDarkBrush = Brush.verticalGradient(
+    listOf(
+        Color(0xFF2B1015), // Deep velvety dark rose
+        Color(0xFF1E0A0D),
+        Color(0xFF1A080A)
+    )
+)
+
+// Sunset Horizon Theme Brush
+val SunsetHorizonLightBrush = Brush.verticalGradient(
+    listOf(
+        Color(0xFFFFF1EB), // Soft warm peach glow
+        Color(0xFFFFE1DF), // Sunset pastel pink
+        Color(0xFFECE5F0)  // Golden hour lavender
+    )
+)
+
+val SunsetHorizonDarkBrush = Brush.verticalGradient(
+    listOf(
+        Color(0xFF231123), // Deep violet sky
+        Color(0xFF1E0B11), // Dusky velvet rose
+        Color(0xFF12050E)  // Abyssal deep night plum
+    )
+)
+
+// Midnight Aurora Theme Brush
+val MidnightAuroraLightBrush = Brush.verticalGradient(
+    listOf(
+        Color(0xFFE0F7FA), // Soft icy mint
+        Color(0xFFE8F5E9), // Gentle boreal green
+        Color(0xFFECEFF1)  // Arctic white grey
+    )
+)
+
+val MidnightAuroraDarkBrush = Brush.verticalGradient(
+    listOf(
+        Color(0xFF071B1E), // Abyssal dark teal-black
+        Color(0xFF041217), // Deep boreal sky
+        Color(0xFF01060A)  // Dark polar cosmic night
+    )
+)
+
 // Single Default Theme based on IMG_1188, IMG_1189, IMG_1190
 val FrostedGlassTheme = NexoTheme(
     id = "frosted_glass",
@@ -246,10 +300,69 @@ val FrostedGlassTheme = NexoTheme(
     previewGradient = listOf(Color(0xFFE4E7F2), Color(0xFFF4F1F7))
 )
 
-val AllAppThemes = listOf(FrostedGlassTheme)
+val RoseBlossomTheme = NexoTheme(
+    id = "rose_blossom",
+    name = "Rose Blossom",
+    isGradient = false,
+    backgroundBrush = RoseBlossomLightBrush,
+    cardColor = Color(0xFFFFF0F2).copy(alpha = 0.82f),
+    cardBorderColor = Color(0xFFFF2D55).copy(alpha = 0.15f),
+    primaryColor = Color(0xFFFF2D55), // Rose blossom pink
+    textColor = Color(0xFF4A1521),
+    secondaryTextColor = Color(0xFF8C5C64),
+    searchBarColor = Color(0xFFFFECEF).copy(alpha = 0.75f),
+    playerBackground = Color(0xFFFFF2F4).copy(alpha = 0.92f),
+    playerBrush = Brush.verticalGradient(
+        listOf(Color(0xFFFFF5F7).copy(alpha = 0.95f), Color(0xFFFFEBF0).copy(alpha = 0.95f))
+    ),
+    previewGradient = listOf(Color(0xFFFFF0F2), Color(0xFFFFE3E7))
+)
+
+val SunsetHorizonTheme = NexoTheme(
+    id = "sunset_horizon",
+    name = "Sunset Horizon",
+    isGradient = false,
+    backgroundBrush = SunsetHorizonLightBrush,
+    cardColor = Color(0xFFFFF1EB).copy(alpha = 0.82f),
+    cardBorderColor = Color(0xFFFF5E62).copy(alpha = 0.15f),
+    primaryColor = Color(0xFFFF5E62), // Sunset coral orange
+    textColor = Color(0xFF3B0B11),
+    secondaryTextColor = Color(0xFF82545A),
+    searchBarColor = Color(0xFFFFF5F1).copy(alpha = 0.75f),
+    playerBackground = Color(0xFFFFF2EE).copy(alpha = 0.92f),
+    playerBrush = Brush.verticalGradient(
+        listOf(Color(0xFFFFF7F5).copy(alpha = 0.95f), Color(0xFFFFE6E3).copy(alpha = 0.95f))
+    ),
+    previewGradient = listOf(Color(0xFFFFF1EB), Color(0xFFFFE1DF))
+)
+
+val MidnightAuroraTheme = NexoTheme(
+    id = "midnight_aurora",
+    name = "Midnight Aurora",
+    isGradient = false,
+    backgroundBrush = MidnightAuroraLightBrush,
+    cardColor = Color(0xFFE0F7FA).copy(alpha = 0.82f),
+    cardBorderColor = Color(0xFF00B4D8).copy(alpha = 0.15f),
+    primaryColor = Color(0xFF00B4D8), // Aurora teal blue
+    textColor = Color(0xFF003049),
+    secondaryTextColor = Color(0xFF4A7C59),
+    searchBarColor = Color(0xFFE8FCFF).copy(alpha = 0.75f),
+    playerBackground = Color(0xFFE6F9FC).copy(alpha = 0.92f),
+    playerBrush = Brush.verticalGradient(
+        listOf(Color(0xFFEDFCFD).copy(alpha = 0.95f), Color(0xFFDBF6F9).copy(alpha = 0.95f))
+    ),
+    previewGradient = listOf(Color(0xFFE0F7FA), Color(0xFFE8F5E9))
+)
+
+val AllAppThemes = listOf(FrostedGlassTheme, RoseBlossomTheme, SunsetHorizonTheme, MidnightAuroraTheme)
 
 fun getAppTheme(id: String = "frosted_glass"): NexoTheme {
-    return FrostedGlassTheme
+    return when (id) {
+        "rose_blossom" -> RoseBlossomTheme
+        "sunset_horizon" -> SunsetHorizonTheme
+        "midnight_aurora" -> MidnightAuroraTheme
+        else -> FrostedGlassTheme
+    }
 }
 
 val ThemeColors = listOf(
@@ -483,6 +596,20 @@ object AudioController {
         currentPosition.value = position
     }
 
+    fun forward15s() {
+        val player = mediaPlayer ?: return
+        val target = (player.currentPosition + 15000).coerceAtMost(player.duration)
+        seekTo(target)
+        updateNotification()
+    }
+
+    fun rewind15s() {
+        val player = mediaPlayer ?: return
+        val target = (player.currentPosition - 15000).coerceAtLeast(0)
+        seekTo(target)
+        updateNotification()
+    }
+
     fun updateVolume(vol: Float) {
         volume.value = vol
         mediaPlayer?.setVolume(vol, vol)
@@ -533,10 +660,14 @@ object AudioController {
 // --- Foreground Service ---
 class MusicService : Service() {
     private var mediaSession: MediaSessionCompat? = null
+    private val serviceJob = Job()
+    private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
 
     override fun onCreate() {
         super.onCreate()
-        mediaSession = MediaSessionCompat(this, "MusicService")
+        mediaSession = MediaSessionCompat(this, "MusicService").apply {
+            isActive = true
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel("NEXO_MUSIC", "Nexo Music", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -556,27 +687,115 @@ class MusicService : Service() {
     private fun showNotification() {
         val song = AudioController.currentSong.value ?: return
         
-        val playIntent = PendingIntent.getBroadcast(this, 1, Intent(this, MusicActionReceiver::class.java).setAction("PLAY_PAUSE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val nextIntent = PendingIntent.getBroadcast(this, 2, Intent(this, MusicActionReceiver::class.java).setAction("NEXT"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val prevIntent = PendingIntent.getBroadcast(this, 3, Intent(this, MusicActionReceiver::class.java).setAction("PREV"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        
-        val notif = NotificationCompat.Builder(this, "NEXO_MUSIC")
-            .setContentTitle(song.title)
-            .setContentText("Nexo Music")
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .addAction(android.R.drawable.ic_media_previous, "Previous", prevIntent)
-            .addAction(if(AudioController.isPlaying.value) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, "Pause", playIntent)
-            .addAction(android.R.drawable.ic_media_next, "Next", nextIntent)
-            .setStyle(androidx.media.app.NotificationCompat.MediaStyle().setMediaSession(mediaSession?.sessionToken).setShowActionsInCompactView(0, 1, 2))
-            .setOngoing(AudioController.isPlaying.value)
-            .build()
+        serviceScope.launch {
+            val artBitmap = withContext(Dispatchers.IO) {
+                getStandardBitmap(this@MusicService, song.uriString)
+            }
             
-        startForeground(1, notif)
+            val fallbackBitmap = try {
+                BitmapFactory.decodeResource(resources, R.drawable.nexo_music_logo_1789546297425)
+            } catch (e: Exception) {
+                null
+            }
+            
+            val finalBitmap = artBitmap ?: fallbackBitmap
+
+            // Update MediaSession Metadata for modern notification system control bars (Android 11, 12, 13, 14, 15)
+            val metadataBuilder = MediaMetadataCompat.Builder()
+                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, song.title)
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "Nexo Music")
+                .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, "Premium Glassmorphic Player")
+                .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, AudioController.duration.value.toLong())
+                
+            if (finalBitmap != null) {
+                metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, finalBitmap)
+                metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, finalBitmap)
+            }
+            mediaSession?.setMetadata(metadataBuilder.build())
+
+            // Update active playback status so slider position syncs automatically
+            val state = if (AudioController.isPlaying.value) {
+                PlaybackStateCompat.STATE_PLAYING
+            } else {
+                PlaybackStateCompat.STATE_PAUSED
+            }
+            val playbackState = PlaybackStateCompat.Builder()
+                .setActions(
+                    PlaybackStateCompat.ACTION_PLAY or
+                    PlaybackStateCompat.ACTION_PAUSE or
+                    PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+                    PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+                    PlaybackStateCompat.ACTION_FAST_FORWARD or
+                    PlaybackStateCompat.ACTION_REWIND or
+                    PlaybackStateCompat.ACTION_SEEK_TO
+                )
+                .setState(state, AudioController.currentPosition.value.toLong(), 1.0f)
+                .build()
+            mediaSession?.setPlaybackState(playbackState)
+
+            // Dynamic Pending Intent to open/tap notification to open app
+            val clickIntent = Intent(this@MusicService, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            val contentIntent = PendingIntent.getActivity(
+                this@MusicService,
+                99,
+                clickIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+
+            // Create Intent Receivers for control actions
+            val playIntent = PendingIntent.getBroadcast(this@MusicService, 1, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("PLAY_PAUSE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val nextIntent = PendingIntent.getBroadcast(this@MusicService, 2, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("NEXT"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val prevIntent = PendingIntent.getBroadcast(this@MusicService, 3, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("PREV"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val ffIntent = PendingIntent.getBroadcast(this@MusicService, 4, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("FORWARD"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val rewIntent = PendingIntent.getBroadcast(this@MusicService, 5, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("REWIND"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+            val notif = NotificationCompat.Builder(this@MusicService, "NEXO_MUSIC")
+                .setContentTitle(song.title)
+                .setContentText("Nexo Music")
+                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setLargeIcon(finalBitmap)
+                .setContentIntent(contentIntent)
+                // Add media buttons to the drawer
+                .addAction(android.R.drawable.ic_media_previous, "Previous", prevIntent) // 0
+                .addAction(android.R.drawable.ic_media_rew, "Rewind 15s", rewIntent) // 1
+                .addAction(if(AudioController.isPlaying.value) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, "Pause", playIntent) // 2
+                .addAction(android.R.drawable.ic_media_ff, "Fast Forward 15s", ffIntent) // 3
+                .addAction(android.R.drawable.ic_media_next, "Next", nextIntent) // 4
+                // Format card layout as a premium system Media Style widget
+                .setStyle(androidx.media.app.NotificationCompat.MediaStyle()
+                    .setMediaSession(mediaSession?.sessionToken)
+                    // Display standard control buttons (Prev, Play, Next) in compact mode
+                    .setShowActionsInCompactView(0, 2, 4)
+                )
+                .setOngoing(AudioController.isPlaying.value)
+                .build()
+                
+            startForeground(1, notif)
+        }
+    }
+
+    private fun getStandardBitmap(context: Context, uriString: String?): Bitmap? {
+        if (uriString.isNullOrEmpty()) return null
+        val mmr = MediaMetadataRetriever()
+        try {
+            mmr.setDataSource(context, Uri.parse(uriString))
+            mmr.embeddedPicture?.let { data ->
+                return BitmapFactory.decodeByteArray(data, 0, data.size)
+            }
+        } catch (e: Exception) {
+            // ignore
+        } finally {
+            try { mmr.release() } catch (e: Exception) {}
+        }
+        return null
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onDestroy() {
         super.onDestroy()
+        serviceJob.cancel()
         mediaSession?.release()
     }
 }
@@ -587,6 +806,8 @@ class MusicActionReceiver : BroadcastReceiver() {
             "PLAY_PAUSE" -> AudioController.togglePlayPause()
             "NEXT" -> AudioController.playNext()
             "PREV" -> AudioController.playPrevious()
+            "FORWARD" -> AudioController.forward15s()
+            "REWIND" -> AudioController.rewind15s()
         }
     }
 }
@@ -938,10 +1159,41 @@ fun GlassPillButton(
 fun GlassGroupCard(
     isDark: Boolean,
     modifier: Modifier = Modifier,
+    isRoseTheme: Boolean = false,
+    themeId: String = if (isRoseTheme) "rose_blossom" else "frosted_glass",
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val cardBg = if (isDark) Color(0xFF1C1E26).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f)
-    val cardBorder = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.95f)
+    val actualThemeId = if (themeId != "frosted_glass") themeId else (if (isRoseTheme) "rose_blossom" else "frosted_glass")
+    val cardBg = if (isDark) {
+        when (actualThemeId) {
+            "rose_blossom" -> Color(0xFF2E1A1E).copy(alpha = 0.85f)
+            "sunset_horizon" -> Color(0xFF2C151B).copy(alpha = 0.85f)
+            "midnight_aurora" -> Color(0xFF0C2428).copy(alpha = 0.85f)
+            else -> Color(0xFF1C1E26).copy(alpha = 0.88f)
+        }
+    } else {
+        when (actualThemeId) {
+            "rose_blossom" -> Color(0xFFFFF0F2).copy(alpha = 0.85f)
+            "sunset_horizon" -> Color(0xFFFFF1EB).copy(alpha = 0.85f)
+            "midnight_aurora" -> Color(0xFFE0F7FA).copy(alpha = 0.85f)
+            else -> Color.White.copy(alpha = 0.90f)
+        }
+    }
+    val cardBorder = if (isDark) {
+        when (actualThemeId) {
+            "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.20f)
+            "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.20f)
+            "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.20f)
+            else -> Color.White.copy(alpha = 0.12f)
+        }
+    } else {
+        when (actualThemeId) {
+            "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.15f)
+            "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.15f)
+            "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.15f)
+            else -> Color.White.copy(alpha = 0.95f)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -1112,8 +1364,24 @@ fun NexoDialog(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = viewModel.isDarkMode
-    val dialogBg = if (isDark) Color(0xFF1E2028).copy(alpha = 0.96f) else Color.White.copy(alpha = 0.95f)
-    val dialogBorder = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.95f))
+    val currentThemeId = viewModel.currentThemeId
+    val theme = getAppTheme(currentThemeId)
+    val dialogBg = if (isDark) {
+        when (currentThemeId) {
+            "rose_blossom" -> Color(0xFF2E151A).copy(alpha = 0.96f)
+            "sunset_horizon" -> Color(0xFF231123).copy(alpha = 0.96f)
+            "midnight_aurora" -> Color(0xFF071B1E).copy(alpha = 0.96f)
+            else -> Color(0xFF1E2028).copy(alpha = 0.96f)
+        }
+    } else {
+        theme.cardColor.copy(alpha = 0.95f)
+    }
+    val dialogBorderColor = if (isDark) {
+        theme.primaryColor.copy(alpha = 0.20f)
+    } else {
+        theme.primaryColor.copy(alpha = 0.25f)
+    }
+    val dialogBorder = BorderStroke(1.dp, dialogBorderColor)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         var visible by remember { mutableStateOf(false) }
@@ -1197,18 +1465,66 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
     val addMusicLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris -> viewModel.addFiles(uris, context, isVideo = false) }
     val addVideoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris -> viewModel.addFiles(uris, context, isVideo = true) }
 
-    val bgColor = if (theme.isGradient) Color.Transparent else (if (viewModel.isDarkMode) BgDark else BgLight)
-    val surfaceColor = if (theme.isGradient) theme.cardColor else (if (viewModel.isDarkMode) SurfaceDarker else SurfaceLight)
-    val textColor = if (theme.isGradient) theme.textColor else (if (viewModel.isDarkMode) TextLight else TextDark)
-    val dividerColor = if (theme.isGradient) Color.White.copy(alpha = 0.2f) else (if (viewModel.isDarkMode) Color(0xFF333333) else Color(0xFFF0F0F0))
+    val currentThemeId = theme.id
+    val bgColor = if (theme.isGradient) Color.Transparent else {
+        if (viewModel.isDarkMode) {
+            when (currentThemeId) {
+                "rose_blossom" -> Color(0xFF1E0A0D)
+                "sunset_horizon" -> Color(0xFF1E0B11)
+                "midnight_aurora" -> Color(0xFF041217)
+                else -> BgDark
+            }
+        } else {
+            when (currentThemeId) {
+                "rose_blossom" -> Color(0xFFFFF0F2)
+                "sunset_horizon" -> Color(0xFFFFF1EB)
+                "midnight_aurora" -> Color(0xFFE0F7FA)
+                else -> BgLight
+            }
+        }
+    }
+    val surfaceColor = if (viewModel.isDarkMode) {
+        when (currentThemeId) {
+            "rose_blossom" -> Color(0xFF2E1A1E).copy(alpha = 0.85f)
+            "sunset_horizon" -> Color(0xFF2C151B).copy(alpha = 0.85f)
+            "midnight_aurora" -> Color(0xFF0C2428).copy(alpha = 0.85f)
+            else -> SurfaceDarker
+        }
+    } else {
+        when (currentThemeId) {
+            "rose_blossom" -> Color(0xFFFFF0F2).copy(alpha = 0.85f)
+            "sunset_horizon" -> Color(0xFFFFF1EB).copy(alpha = 0.85f)
+            "midnight_aurora" -> Color(0xFFE0F7FA).copy(alpha = 0.85f)
+            else -> SurfaceLight
+        }
+    }
+    val textColor = if (viewModel.isDarkMode) {
+        when (currentThemeId) {
+            "rose_blossom" -> Color(0xFFFFD1D8)
+            "sunset_horizon" -> Color(0xFFFFE0D9)
+            "midnight_aurora" -> Color(0xFFE0FCFF)
+            else -> TextLight
+        }
+    } else {
+        theme.textColor
+    }
+    val dividerColor = if (viewModel.isDarkMode) {
+        theme.primaryColor.copy(alpha = 0.20f)
+    } else {
+        theme.primaryColor.copy(alpha = 0.15f)
+    }
 
     var showGlobalSettings by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
 
     val isPlaying by AudioController.isPlaying.collectAsState()
-    val sharedDiscAngle = rememberRotatingAngle(isPlaying = isPlaying, speedDegreesPerSec = 40f)
 
-    val rootBgBrush = if (viewModel.isDarkMode) FrostedGlassDarkBrush else FrostedGlassLightBrush
+    val rootBgBrush = when (currentThemeId) {
+        "rose_blossom" -> if (viewModel.isDarkMode) RoseBlossomDarkBrush else RoseBlossomLightBrush
+        "sunset_horizon" -> if (viewModel.isDarkMode) SunsetHorizonDarkBrush else SunsetHorizonLightBrush
+        "midnight_aurora" -> if (viewModel.isDarkMode) MidnightAuroraDarkBrush else MidnightAuroraLightBrush
+        else -> if (viewModel.isDarkMode) FrostedGlassDarkBrush else FrostedGlassLightBrush
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1299,11 +1615,50 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                         )
                     )
                 } else if (targetState == "SETTINGS" || targetState == "FAVORITES" || targetState == "MOOD_DETAIL") {
-                    (slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn())
-                        .togetherWith(slideOutHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { -it / 3 } + fadeOut())
+                    (slideInHorizontally(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    ) { it } + fadeIn(
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                    ) + scaleIn(
+                        initialScale = 0.95f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    )).togetherWith(
+                        slideOutHorizontally(
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                        ) { -it / 4 } + fadeOut(
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                        ) + scaleOut(
+                            targetScale = 0.98f,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                        )
+                    )
                 } else {
-                    (slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { -it / 3 } + fadeIn())
-                        .togetherWith(slideOutHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { it } + fadeOut())
+                    (slideInHorizontally(
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                    ) { -it / 4 } + fadeIn(
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                    ) + scaleIn(
+                        initialScale = 0.98f,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                    )).togetherWith(
+                        slideOutHorizontally(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        ) { it } + fadeOut(
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                        ) + scaleOut(
+                            targetScale = 0.95f,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                        )
+                    )
                 }
             },
             label = "screen_transition"
@@ -1313,8 +1668,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                     FullScreenPlayer(
                         viewModel = viewModel,
                         theme = theme,
-                        onClose = { viewModel.showFullScreenPlayer = false },
-                        rotatingAngle = sharedDiscAngle
+                        onClose = { viewModel.showFullScreenPlayer = false }
                     )
                 }
                 "SETTINGS" -> {
@@ -1336,8 +1690,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                             theme = theme,
                             surfaceColor = surfaceColor,
                             textColor = textColor,
-                            onClose = { viewModel.selectedMoodDetail = null },
-                            sharedDiscAngle = sharedDiscAngle
+                            onClose = { viewModel.selectedMoodDetail = null }
                         )
                     }
                 }
@@ -1389,7 +1742,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                                 }
                             }
                         },
-                        bottomBar = { BottomPlayer(viewModel, theme, surfaceColor, textColor, rotatingAngle = sharedDiscAngle) }
+                        bottomBar = { BottomPlayer(viewModel, theme, surfaceColor, textColor) }
                     ) { padding ->
                         Box(modifier = Modifier.padding(padding)) {
                             SongList(viewModel, viewModel.allSongs.filter { it.isFavorite }, surfaceColor, textColor)
@@ -1415,7 +1768,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                         modifier = Modifier.fillMaxSize(),
                         containerColor = Color.Transparent,
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                        bottomBar = { BottomPlayer(viewModel, theme, surfaceColor, textColor, rotatingAngle = sharedDiscAngle) }
+                        bottomBar = { BottomPlayer(viewModel, theme, surfaceColor, textColor) }
                     ) { innerPadding ->
                         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                             // Top Bar with Frosted Glass Container & Drop Shadow (User: "top bar shadow add karo")
@@ -1616,6 +1969,7 @@ fun FullScreenSettings(
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showVolumeStepDialog by remember { mutableStateOf(false) }
     var showMoodsManagerDialog by remember { mutableStateOf(false) }
+    var showThemeSelector by remember { mutableStateOf(false) }
 
     val sectionHeaderColor = if (isDark) Color(0xFF8E92A2) else Color(0xFF6E6E73)
 
@@ -1837,7 +2191,7 @@ fun FullScreenSettings(
             Spacer(modifier = Modifier.height(14.dp))
 
             LazyColumn(modifier = Modifier.heightIn(max = 240.dp)) {
-                itemsIndexed(viewModel.moods) { _, mood ->
+                itemsIndexed(viewModel.moods, key = { _, mood -> mood.id }) { _, mood ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1862,6 +2216,48 @@ fun FullScreenSettings(
             GlassPillButton(
                 text = "Close",
                 onClick = { showMoodsManagerDialog = false },
+                glassColor = if (isDark) Color(0xFF2B2E3C) else Color(0xFFE8EAF0),
+                textColor = if (isDark) Color.White else Color(0xFF1C1C1E),
+                borderColor = Color.Transparent,
+                modifier = Modifier.fillMaxWidth(0.5f)
+            )
+        }
+    }
+
+    // Sub-Dialog 7: App Theme Selector popup
+    if (showThemeSelector) {
+        NexoDialog(viewModel, onDismiss = { showThemeSelector = false }) {
+            Text("Select App Theme", color = if (isDark) Color.White else Color(0xFF1C1C1E), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Spacer(modifier = Modifier.height(18.dp))
+            Column(modifier = Modifier.fillMaxWidth()) {
+                val themesList = AllAppThemes.map { Pair(it.id, it.name) }
+                themesList.forEach { (id, name) ->
+                    val isSelected = viewModel.currentThemeId == id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) viewModel.primaryColor.copy(alpha = 0.15f) else Color.Transparent)
+                            .clickable {
+                                viewModel.selectTheme(id)
+                                showThemeSelector = false
+                            }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(name, color = if (isDark) Color.White else Color(0xFF1C1C1E), fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                        if (isSelected) {
+                            Icon(Icons.Default.Check, contentDescription = "Selected", tint = viewModel.primaryColor)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+            GlassPillButton(
+                text = "Close",
+                onClick = { showThemeSelector = false },
                 glassColor = if (isDark) Color(0xFF2B2E3C) else Color(0xFFE8EAF0),
                 textColor = if (isDark) Color.White else Color(0xFF1C1C1E),
                 borderColor = Color.Transparent,
@@ -1915,8 +2311,11 @@ fun FullScreenSettings(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 6.dp)
         ) {
+            val themeId = viewModel.currentThemeId
+            val activeTheme = getAppTheme(themeId)
+
             // App Banner Header Card (IMG_1190 style)
-            GlassGroupCard(isDark = isDark) {
+            GlassGroupCard(isDark = isDark, themeId = themeId) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1968,14 +2367,15 @@ fun FullScreenSettings(
                 modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
             )
 
-            GlassGroupCard(isDark = isDark) {
+            GlassGroupCard(isDark = isDark, themeId = themeId) {
                 GlassGroupItem(
                     title = "App Theme",
                     icon = Icons.Default.AutoAwesome,
                     badgeColor = Color(0xFF007AFF),
                     isDark = isDark,
-                    valueText = "Frosted Glass",
-                    showChevron = false,
+                    valueText = activeTheme.name,
+                    onClick = { showThemeSelector = true },
+                    showChevron = true,
                     showDivider = true
                 )
 
@@ -2020,7 +2420,7 @@ fun FullScreenSettings(
                 modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
             )
 
-            GlassGroupCard(isDark = isDark) {
+            GlassGroupCard(isDark = isDark, themeId = themeId) {
                 GlassGroupItem(
                     title = "Equalizer",
                     icon = Icons.Default.Equalizer,
@@ -2073,7 +2473,7 @@ fun FullScreenSettings(
                 modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
             )
 
-            GlassGroupCard(isDark = isDark) {
+            GlassGroupCard(isDark = isDark, themeId = themeId) {
                 GlassGroupItem(
                     title = "Mood Playlists",
                     icon = Icons.Default.Mood,
@@ -2116,7 +2516,7 @@ fun FullScreenSettings(
                 modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
             )
 
-            GlassGroupCard(isDark = isDark) {
+            GlassGroupCard(isDark = isDark, themeId = themeId) {
                 GlassGroupItem(
                     title = "App Version",
                     icon = Icons.Default.Info,
@@ -2209,6 +2609,28 @@ fun LibraryView(
                     .padding(horizontal = 24.dp),
                 contentAlignment = Alignment.Center
             ) {
+                val themeId = theme.id
+                val emptyCardBg = if (viewModel.isDarkMode) {
+                    when (themeId) {
+                        "rose_blossom" -> Color(0xFF2E1A1E).copy(alpha = 0.85f)
+                        "sunset_horizon" -> Color(0xFF2C151B).copy(alpha = 0.85f)
+                        "midnight_aurora" -> Color(0xFF0C2428).copy(alpha = 0.85f)
+                        else -> Color(0xFF1E202B).copy(alpha = 0.88f)
+                    }
+                } else {
+                    when (themeId) {
+                        "rose_blossom" -> Color(0xFFFFF0F2).copy(alpha = 0.85f)
+                        "sunset_horizon" -> Color(0xFFFFF1EB).copy(alpha = 0.85f)
+                        "midnight_aurora" -> Color(0xFFE0F7FA).copy(alpha = 0.85f)
+                        else -> Color.White.copy(alpha = 0.90f)
+                    }
+                }
+                val emptyCardBorder = if (viewModel.isDarkMode) {
+                    theme.primaryColor.copy(alpha = 0.20f)
+                } else {
+                    theme.primaryColor.copy(alpha = 0.15f)
+                }
+
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2219,8 +2641,8 @@ fun LibraryView(
                             spotColor = if (viewModel.isDarkMode) Color.Black else Color(0x30000000)
                         ),
                     shape = RoundedCornerShape(24.dp),
-                    color = if (viewModel.isDarkMode) Color(0xFF1E202B).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f),
-                    border = BorderStroke(1.dp, if (viewModel.isDarkMode) Color.White.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.95f))
+                    color = emptyCardBg,
+                    border = BorderStroke(1.dp, emptyCardBorder)
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2282,6 +2704,7 @@ fun LibraryView(
 
 @Composable
 fun MoodsView(viewModel: MusicViewModel, theme: NexoTheme, surfaceColor: Color, textColor: Color) {
+    val dividerColor = if (viewModel.isDarkMode) theme.primaryColor.copy(alpha = 0.20f) else theme.primaryColor.copy(alpha = 0.15f)
     var showAddMood by remember { mutableStateOf(false) }
     var selectedMood by remember { mutableStateOf<MoodEntity?>(null) }
     var moodToEdit by remember { mutableStateOf<MoodEntity?>(null) }
@@ -2371,7 +2794,11 @@ fun MoodsView(viewModel: MusicViewModel, theme: NexoTheme, surfaceColor: Color, 
                     .fillMaxHeight(0.75f)
                     .clip(RoundedCornerShape(26.dp))
                     .background(surfaceColor)
-                    .border(1.dp, if (theme.isGradient) Color.White.copy(0.35f) else Color(0xFFEEEEEE), RoundedCornerShape(26.dp))
+                    .border(
+                        1.dp,
+                        dividerColor,
+                        RoundedCornerShape(26.dp)
+                    )
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     Row(
@@ -2414,9 +2841,32 @@ fun MoodsView(viewModel: MusicViewModel, theme: NexoTheme, surfaceColor: Color, 
         ) {
             // First item: "+ Mood" with dashed border
             item {
-                val addMoodBorderColor = if (theme.isGradient) Color.White.copy(alpha = 0.6f) else viewModel.primaryColor
-                val addMoodTextColor = if (theme.isGradient) Color.White else viewModel.primaryColor
-                val addMoodBg = if (theme.isGradient) theme.cardColor else (if (viewModel.isDarkMode) SurfaceDarker else Color.White)
+                val themeId = theme.id
+                val addMoodBorderColor = if (viewModel.isDarkMode) {
+                    theme.primaryColor.copy(alpha = 0.35f)
+                } else {
+                    theme.primaryColor.copy(alpha = 0.25f)
+                }
+                val addMoodTextColor = if (viewModel.isDarkMode) {
+                    Color.White
+                } else {
+                    theme.primaryColor
+                }
+                val addMoodBg = if (viewModel.isDarkMode) {
+                    when (themeId) {
+                        "rose_blossom" -> Color(0xFF2E1A1E).copy(alpha = 0.85f)
+                        "sunset_horizon" -> Color(0xFF2C151B).copy(alpha = 0.85f)
+                        "midnight_aurora" -> Color(0xFF0C2428).copy(alpha = 0.85f)
+                        else -> SurfaceDarker
+                    }
+                } else {
+                    when (themeId) {
+                        "rose_blossom" -> Color(0xFFFFF0F2).copy(alpha = 0.85f)
+                        "sunset_horizon" -> Color(0xFFFFF1EB).copy(alpha = 0.85f)
+                        "midnight_aurora" -> Color(0xFFE0F7FA).copy(alpha = 0.85f)
+                        else -> Color.White
+                    }
+                }
 
                 Box(
                     modifier = Modifier
@@ -2443,9 +2893,32 @@ fun MoodsView(viewModel: MusicViewModel, theme: NexoTheme, surfaceColor: Color, 
 
             // Other items: Mood cards
             items(viewModel.moods, key = { it.id }) { mood ->
-                val moodCardBg = if (theme.isGradient) theme.cardColor else (if (viewModel.isDarkMode) SurfaceDarker else Color.White)
-                val moodBorderColor = if (theme.isGradient) theme.cardBorderColor else viewModel.primaryColor
-                val moodTextColor = if (theme.isGradient) Color.White else viewModel.primaryColor
+                val themeId = theme.id
+                val moodCardBg = if (viewModel.isDarkMode) {
+                    when (themeId) {
+                        "rose_blossom" -> Color(0xFF2E1A1E).copy(alpha = 0.85f)
+                        "sunset_horizon" -> Color(0xFF2C151B).copy(alpha = 0.85f)
+                        "midnight_aurora" -> Color(0xFF0C2428).copy(alpha = 0.85f)
+                        else -> SurfaceDarker
+                    }
+                } else {
+                    when (themeId) {
+                        "rose_blossom" -> Color(0xFFFFF0F2).copy(alpha = 0.85f)
+                        "sunset_horizon" -> Color(0xFFFFF1EB).copy(alpha = 0.85f)
+                        "midnight_aurora" -> Color(0xFFE0F7FA).copy(alpha = 0.85f)
+                        else -> Color.White
+                    }
+                }
+                val moodBorderColor = if (viewModel.isDarkMode) {
+                    theme.primaryColor.copy(alpha = 0.20f)
+                } else {
+                    theme.primaryColor.copy(alpha = 0.15f)
+                }
+                val moodTextColor = if (viewModel.isDarkMode) {
+                    Color.White
+                } else {
+                    theme.textColor
+                }
 
                 Box(
                     modifier = Modifier
@@ -2647,7 +3120,7 @@ fun SongList(viewModel: MusicViewModel, songs: List<SongEntity>, surfaceColor: C
                 Text("Add to Mood / Playlist", color = dialogTextColor, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(14.dp))
                 LazyColumn(modifier = Modifier.heightIn(max = 240.dp).fillMaxWidth()) {
-                    itemsIndexed(viewModel.moods) { _, mood ->
+                    itemsIndexed(viewModel.moods, key = { _, mood -> mood.id }) { _, mood ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2795,16 +3268,45 @@ fun SongList(viewModel: MusicViewModel, songs: List<SongEntity>, surfaceColor: C
                 LaunchedEffect(song.uriString) { albumArt = ArtCache.get(context, song.uriString) }
 
                 // Frosted Glass Card Styling (IMG_1189, IMG_1190)
+                val themeId = viewModel.currentThemeId
                 val cardShape = RoundedCornerShape(18.dp)
                 val cardBg = if (isSelected) {
                     viewModel.primaryColor.copy(alpha = if (isDark) 0.22f else 0.14f)
                 } else {
-                    if (isDark) Color(0xFF1B1D26).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.85f)
+                    if (isDark) {
+                        when (themeId) {
+                            "rose_blossom" -> Color(0xFF2E151A).copy(alpha = 0.80f)
+                            "sunset_horizon" -> Color(0xFF2C151B).copy(alpha = 0.80f)
+                            "midnight_aurora" -> Color(0xFF0C2428).copy(alpha = 0.80f)
+                            else -> Color(0xFF1B1D26).copy(alpha = 0.78f)
+                        }
+                    } else {
+                        when (themeId) {
+                            "rose_blossom" -> Color(0xFFFFF0F2).copy(alpha = 0.85f)
+                            "sunset_horizon" -> Color(0xFFFFF1EB).copy(alpha = 0.85f)
+                            "midnight_aurora" -> Color(0xFFE0F7FA).copy(alpha = 0.85f)
+                            else -> Color.White.copy(alpha = 0.85f)
+                        }
+                    }
                 }
                 val cardBorderColor = if (isSelected) {
                     viewModel.primaryColor.copy(alpha = 0.65f)
                 } else {
-                    if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.95f)
+                    if (isDark) {
+                        when (themeId) {
+                            "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.20f)
+                            "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.20f)
+                            "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.20f)
+                            else -> Color.White.copy(alpha = 0.12f)
+                        }
+                    } else {
+                        when (themeId) {
+                            "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.15f)
+                            "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.15f)
+                            "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.15f)
+                            else -> Color.White.copy(alpha = 0.95f)
+                        }
+                    }
                 }
 
                 val isThisPlaying = isSelected && isPlaying
@@ -2936,6 +3438,7 @@ fun FullScreenPlayer(
     BackHandler { onClose() }
 
     val isPlaying by AudioController.isPlaying.collectAsState()
+    val localRotatingAngle = rememberRotatingAngle(isPlaying = isPlaying, speedDegreesPerSec = 40f)
     val currentSong by AudioController.currentSong.collectAsState()
     val currentPosition by AudioController.currentPosition.collectAsState()
     val duration by AudioController.duration.collectAsState()
@@ -3110,7 +3613,7 @@ fun FullScreenPlayer(
                         )
                     )
                     .border(2.dp, Color.White.copy(alpha = 0.65f), CircleShape)
-                    .rotate(rotatingAngle)
+                    .graphicsLayer { rotationZ = localRotatingAngle }
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onTap = { AudioController.togglePlayPause() }
@@ -3511,77 +4014,29 @@ fun BottomPlayer(
     Column(
         modifier = Modifier.fillMaxWidth()
     ) {
-        // User request:
-        // "Circle Baar hai use vahi rehne do aur Jahan per main remove likha hun use tum remove kardo
-        // matlab jab music play ho to sirf uska Icon dikhna chahiye matlab Circle Baar sirf dikhna chahiye
-        // uska text nahi dikhna chahiye Aur vo Circle ghoomte rahega jab tak music play hai jaise hi music
-        // pause Kiya jaye turant Circle ko usi round mein ruk Jana cahiye Aur Circle per Tab karte hu Full screen
-        // mein vo Song open ho jana chaiye"
-        if (currentSong != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // CIRCLE BAAR: Rotating disc / icon with shadow, taps open Full Screen Player
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .shadow(
-                            elevation = 6.dp,
-                            shape = CircleShape,
-                            ambientColor = Color(0x30000000),
-                            spotColor = Color(0x40000000)
-                        )
-                        .clip(CircleShape)
-                        .background(
-                            if (viewModel.isDarkMode) {
-                                Brush.radialGradient(
-                                    listOf(Color.White.copy(alpha = 0.35f), Color.White.copy(alpha = 0.15f))
-                                )
-                            } else {
-                                Brush.radialGradient(
-                                    listOf(viewModel.primaryColor.copy(alpha = 0.20f), Color.White)
-                                )
-                            }
-                        )
-                        .border(
-                            1.5.dp,
-                            if (viewModel.isDarkMode) Color.White.copy(alpha = 0.75f) else viewModel.primaryColor.copy(alpha = 0.7f),
-                            CircleShape
-                        )
-                        .rotate(rotatingAngle)
-                        .clickable { viewModel.showFullScreenPlayer = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (albumArt != null) {
-                        Image(
-                            bitmap = albumArt!!,
-                            contentDescription = "Circle Baar",
-                            modifier = Modifier.fillMaxSize().clip(CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        // Vinyl record icon
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawCircle(color = Color(0xFF161616))
-                            drawCircle(color = Color(0xFF2A2A2A), radius = size.minDimension * 0.42f, style = Stroke(1.2f))
-                            drawCircle(color = Color(0xFF383838), radius = size.minDimension * 0.30f, style = Stroke(1.2f))
-                            drawCircle(color = viewModel.primaryColor, radius = size.minDimension * 0.20f)
-                            drawCircle(color = Color.White, radius = size.minDimension * 0.08f)
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(2.dp))
-
         // FLOW BAAR: Elevated with prominent shadow, background extends completely to bottom
         val isDark = viewModel.isDarkMode
-        val playerBg = if (isDark) Color(0xFF1B1D27) else Color.White
-        val playerBorder = if (isDark) Color.White.copy(alpha = 0.14f) else Color(0xFFE5E7EB)
+        val themeId = viewModel.currentThemeId
+        val playerBg = if (isDark) {
+            when (themeId) {
+                "rose_blossom" -> Color(0xFF2E151A)
+                "sunset_horizon" -> Color(0xFF231123)
+                "midnight_aurora" -> Color(0xFF071B1E)
+                else -> Color(0xFF1B1D27)
+            }
+        } else {
+            when (themeId) {
+                "rose_blossom" -> Color(0xFFFFF2F4)
+                "sunset_horizon" -> Color(0xFFFFF1EE)
+                "midnight_aurora" -> Color(0xFFE6F9FC)
+                else -> Color.White
+            }
+        }
+        val playerBorder = if (isDark) {
+            theme.primaryColor.copy(alpha = 0.20f)
+        } else {
+            theme.primaryColor.copy(alpha = 0.15f)
+        }
 
         Surface(
             modifier = Modifier
@@ -3591,7 +4046,8 @@ fun BottomPlayer(
                     shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
                     ambientColor = if (isDark) Color.Black else Color(0x35000000),
                     spotColor = if (isDark) Color.Black else Color(0x45000000)
-                ),
+                )
+                .clickable(enabled = currentSong != null) { viewModel.showFullScreenPlayer = true },
             shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
             color = playerBg,
             border = BorderStroke(1.dp, playerBorder),
@@ -4141,7 +4597,7 @@ fun FullScreenMoodDetail(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = { BottomPlayer(viewModel, theme, surfaceColor, textColor, rotatingAngle = sharedDiscAngle) }
+        bottomBar = { BottomPlayer(viewModel, theme, surfaceColor, textColor) }
     ) { innerPadding ->
         Column(
             modifier = Modifier
