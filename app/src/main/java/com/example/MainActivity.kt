@@ -40,14 +40,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import java.util.Collections
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -397,20 +400,93 @@ enum class RepeatMode { ALL, ONE, SHUFFLE }
 
 // --- Album Art Cache ---
 object ArtCache {
-    private val cache = android.util.LruCache<String, ImageBitmap>(50)
+    private val thumbCache = android.util.LruCache<String, ImageBitmap>(200)
+    private val fullCache = android.util.LruCache<String, Bitmap>(20)
+    private val noArtUris = Collections.synchronizedSet(HashSet<String>())
+
     suspend fun get(context: Context, uriString: String): ImageBitmap? {
-        cache.get(uriString)?.let { return it }
+        if (noArtUris.contains(uriString)) return null
+        thumbCache.get(uriString)?.let { return it }
         return withContext(Dispatchers.IO) {
-            val mmr = MediaMetadataRetriever()
             try {
-                mmr.setDataSource(context, Uri.parse(uriString))
-                mmr.embeddedPicture?.let { data ->
-                    val bmp = BitmapFactory.decodeByteArray(data, 0, data.size).asImageBitmap()
-                    cache.put(uriString, bmp)
-                    bmp
+                val mmr = MediaMetadataRetriever()
+                try {
+                    mmr.setDataSource(context, Uri.parse(uriString))
+                    val data = mmr.embeddedPicture
+                    if (data != null && data.isNotEmpty()) {
+                        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(data, 0, data.size, opts)
+                        val targetSize = 128
+                        var sampleSize = 1
+                        if (opts.outHeight > targetSize || opts.outWidth > targetSize) {
+                            val halfH = opts.outHeight / 2
+                            val halfW = opts.outWidth / 2
+                            while ((halfH / sampleSize) >= targetSize && (halfW / sampleSize) >= targetSize) {
+                                sampleSize *= 2
+                            }
+                        }
+                        val decodeOpts = BitmapFactory.Options().apply {
+                            inSampleSize = sampleSize
+                            inPreferredConfig = Bitmap.Config.RGB_565
+                        }
+                        val bmp = BitmapFactory.decodeByteArray(data, 0, data.size, decodeOpts)
+                        if (bmp != null) {
+                            val imgBmp = bmp.asImageBitmap()
+                            thumbCache.put(uriString, imgBmp)
+                            imgBmp
+                        } else {
+                            noArtUris.add(uriString)
+                            null
+                        }
+                    } else {
+                        noArtUris.add(uriString)
+                        null
+                    }
+                } finally {
+                    try { mmr.release() } catch (e: Exception) {}
                 }
-            } catch (e: Exception) { null } finally {
-                try { mmr.release() } catch (e: Exception) {}
+            } catch (e: Exception) {
+                noArtUris.add(uriString)
+                null
+            }
+        }
+    }
+
+    suspend fun getFullBitmap(context: Context, uriString: String?): Bitmap? {
+        if (uriString.isNullOrEmpty() || noArtUris.contains(uriString)) return null
+        fullCache.get(uriString)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            try {
+                val mmr = MediaMetadataRetriever()
+                try {
+                    mmr.setDataSource(context, Uri.parse(uriString))
+                    val data = mmr.embeddedPicture
+                    if (data != null && data.isNotEmpty()) {
+                        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(data, 0, data.size, opts)
+                        var sampleSize = 1
+                        val targetSize = 512
+                        if (opts.outHeight > targetSize || opts.outWidth > targetSize) {
+                            val halfH = opts.outHeight / 2
+                            val halfW = opts.outWidth / 2
+                            while ((halfH / sampleSize) >= targetSize && (halfW / sampleSize) >= targetSize) {
+                                sampleSize *= 2
+                            }
+                        }
+                        val decodeOpts = BitmapFactory.Options().apply {
+                            inSampleSize = sampleSize
+                        }
+                        val bmp = BitmapFactory.decodeByteArray(data, 0, data.size, decodeOpts)
+                        if (bmp != null) {
+                            fullCache.put(uriString, bmp)
+                            bmp
+                        } else null
+                    } else null
+                } finally {
+                    try { mmr.release() } catch (e: Exception) {}
+                }
+            } catch (e: Exception) {
+                null
             }
         }
     }
@@ -649,6 +725,15 @@ object AudioController {
         }
     }
 
+    var onToggleFavorite: (() -> Unit)? = null
+    fun toggleCurrentFavorite() {
+        val song = currentSong.value ?: return
+        val updated = song.copy(isFavorite = !song.isFavorite)
+        currentSong.value = updated
+        onToggleFavorite?.invoke()
+        updateNotification()
+    }
+
     private fun updateNotification() {
         if (appContext == null) return
         val intent = Intent(appContext, MusicService::class.java)
@@ -665,18 +750,41 @@ class MusicService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        mediaSession = MediaSessionCompat(this, "MusicService").apply {
+        mediaSession = MediaSessionCompat(this, "NexoMusicService").apply {
             isActive = true
+            setCallback(object : MediaSessionCompat.Callback() {
+                override fun onPlay() { AudioController.togglePlayPause() }
+                override fun onPause() { AudioController.togglePlayPause() }
+                override fun onSkipToNext() { AudioController.playNext() }
+                override fun onSkipToPrevious() { AudioController.playPrevious() }
+                override fun onSeekTo(pos: Long) { AudioController.seekTo(pos.toInt()) }
+                override fun onFastForward() { AudioController.forward15s() }
+                override fun onRewind() { AudioController.rewind15s() }
+                override fun onCustomAction(action: String?, extras: Bundle?) {
+                    when (action) {
+                        "SHUFFLE" -> AudioController.toggleRepeat()
+                        "FAVORITE" -> AudioController.toggleCurrentFavorite()
+                    }
+                }
+            })
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel("NEXO_MUSIC", "Nexo Music", NotificationManager.IMPORTANCE_LOW)
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "STOP") {
-            stopForeground(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+            val notifManager = getSystemService(NotificationManager::class.java)
+            notifManager?.cancel(1)
+            mediaSession?.isActive = false
             stopSelf()
             return START_NOT_STICKY
         }
@@ -685,40 +793,53 @@ class MusicService : Service() {
     }
 
     private fun showNotification() {
+        // [1] User Requirement: Song Ko Agar Koi pause Kar deta Hai to notification baar Remove Ho jana chahiye
+        if (!AudioController.isPlaying.value) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+            val notifManager = getSystemService(NotificationManager::class.java)
+            notifManager?.cancel(1)
+            mediaSession?.isActive = false
+            return
+        }
+
         val song = AudioController.currentSong.value ?: return
-        
+
         serviceScope.launch {
-            val artBitmap = withContext(Dispatchers.IO) {
-                getStandardBitmap(this@MusicService, song.uriString)
+            val finalBitmap = withContext(Dispatchers.IO) {
+                ArtCache.getFullBitmap(this@MusicService, song.uriString)
+                    ?: try {
+                        BitmapFactory.decodeResource(resources, R.drawable.nexo_music_logo_1789546297425)
+                    } catch (e: Exception) {
+                        null
+                    }
             }
-            
-            val fallbackBitmap = try {
-                BitmapFactory.decodeResource(resources, R.drawable.nexo_music_logo_1789546297425)
-            } catch (e: Exception) {
-                null
-            }
-            
-            val finalBitmap = artBitmap ?: fallbackBitmap
+
+            mediaSession?.isActive = true
 
             // Update MediaSession Metadata for modern notification system control bars (Android 11, 12, 13, 14, 15)
+            // Displays high-res album art background, interactive wavy seeker bar, and metadata
             val metadataBuilder = MediaMetadataCompat.Builder()
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE, song.title)
-                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "Nexo Music")
-                .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, "Premium Glassmorphic Player")
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "Nexo Audio")
+                .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, "Nexo Music")
+                .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, song.title)
+                .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, "Nexo Audio • Nexo Music")
+                .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_DESCRIPTION, "Playing on Nexo Music")
                 .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, AudioController.duration.value.toLong())
-                
+
             if (finalBitmap != null) {
                 metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, finalBitmap)
                 metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, finalBitmap)
+                metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, finalBitmap)
             }
             mediaSession?.setMetadata(metadataBuilder.build())
 
-            // Update active playback status so slider position syncs automatically
-            val state = if (AudioController.isPlaying.value) {
-                PlaybackStateCompat.STATE_PLAYING
-            } else {
-                PlaybackStateCompat.STATE_PAUSED
-            }
+            // Update active playback status so wavy seeker bar and scrubbing work smoothly
             val playbackState = PlaybackStateCompat.Builder()
                 .setActions(
                     PlaybackStateCompat.ACTION_PLAY or
@@ -727,9 +848,10 @@ class MusicService : Service() {
                     PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
                     PlaybackStateCompat.ACTION_FAST_FORWARD or
                     PlaybackStateCompat.ACTION_REWIND or
-                    PlaybackStateCompat.ACTION_SEEK_TO
+                    PlaybackStateCompat.ACTION_SEEK_TO or
+                    PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE
                 )
-                .setState(state, AudioController.currentPosition.value.toLong(), 1.0f)
+                .setState(PlaybackStateCompat.STATE_PLAYING, AudioController.currentPosition.value.toLong(), 1.0f)
                 .build()
             mediaSession?.setPlaybackState(playbackState)
 
@@ -744,52 +866,37 @@ class MusicService : Service() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
 
-            // Create Intent Receivers for control actions
+            // Control Intent Receivers: Spotify 5-action layout: [Shuffle] [Prev] [Play/Pause] [Next] [Favorite (+)]
+            val shuffleIntent = PendingIntent.getBroadcast(this@MusicService, 10, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("SHUFFLE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val prevIntent = PendingIntent.getBroadcast(this@MusicService, 3, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("PREV"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val playIntent = PendingIntent.getBroadcast(this@MusicService, 1, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("PLAY_PAUSE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val nextIntent = PendingIntent.getBroadcast(this@MusicService, 2, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("NEXT"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val prevIntent = PendingIntent.getBroadcast(this@MusicService, 3, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("PREV"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val ffIntent = PendingIntent.getBroadcast(this@MusicService, 4, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("FORWARD"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val rewIntent = PendingIntent.getBroadcast(this@MusicService, 5, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("REWIND"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val favIntent = PendingIntent.getBroadcast(this@MusicService, 11, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("FAVORITE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
             val notif = NotificationCompat.Builder(this@MusicService, "NEXO_MUSIC")
                 .setContentTitle(song.title)
-                .setContentText("Nexo Music")
-                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setContentText("Nexo Audio • Nexo Music")
+                .setSubText("Nexo Music")
+                .setSmallIcon(R.drawable.ic_nexo_notif)
                 .setLargeIcon(finalBitmap)
                 .setContentIntent(contentIntent)
-                // Add media buttons to the drawer
-                .addAction(android.R.drawable.ic_media_previous, "Previous", prevIntent) // 0
-                .addAction(android.R.drawable.ic_media_rew, "Rewind 15s", rewIntent) // 1
-                .addAction(if(AudioController.isPlaying.value) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, "Pause", playIntent) // 2
-                .addAction(android.R.drawable.ic_media_ff, "Fast Forward 15s", ffIntent) // 3
-                .addAction(android.R.drawable.ic_media_next, "Next", nextIntent) // 4
-                // Format card layout as a premium system Media Style widget
+                // 5 Spotify-style actions (IMG_0137.jpeg)
+                .addAction(R.drawable.ic_notif_shuffle, "Shuffle", shuffleIntent) // 0
+                .addAction(R.drawable.ic_notif_prev, "Previous", prevIntent)       // 1
+                .addAction(R.drawable.ic_notif_pause, "Pause", playIntent)         // 2
+                .addAction(R.drawable.ic_notif_next, "Next", nextIntent)           // 3
+                .addAction(R.drawable.ic_notif_add, "Add to Favorites", favIntent) // 4
+                // Format card layout as system Media Style widget
                 .setStyle(androidx.media.app.NotificationCompat.MediaStyle()
                     .setMediaSession(mediaSession?.sessionToken)
-                    // Display standard control buttons (Prev, Play, Next) in compact mode
-                    .setShowActionsInCompactView(0, 2, 4)
+                    // Display standard control buttons (Prev, Pause, Next) in compact mode
+                    .setShowActionsInCompactView(1, 2, 3)
                 )
-                .setOngoing(AudioController.isPlaying.value)
+                .setOngoing(true)
                 .build()
-                
+
             startForeground(1, notif)
         }
-    }
-
-    private fun getStandardBitmap(context: Context, uriString: String?): Bitmap? {
-        if (uriString.isNullOrEmpty()) return null
-        val mmr = MediaMetadataRetriever()
-        try {
-            mmr.setDataSource(context, Uri.parse(uriString))
-            mmr.embeddedPicture?.let { data ->
-                return BitmapFactory.decodeByteArray(data, 0, data.size)
-            }
-        } catch (e: Exception) {
-            // ignore
-        } finally {
-            try { mmr.release() } catch (e: Exception) {}
-        }
-        return null
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -808,6 +915,8 @@ class MusicActionReceiver : BroadcastReceiver() {
             "PREV" -> AudioController.playPrevious()
             "FORWARD" -> AudioController.forward15s()
             "REWIND" -> AudioController.rewind15s()
+            "SHUFFLE" -> AudioController.toggleRepeat()
+            "FAVORITE" -> AudioController.toggleCurrentFavorite()
         }
     }
 }
@@ -1453,6 +1562,9 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
     }
 
     LaunchedEffect(Unit) {
+        AudioController.onToggleFavorite = {
+            AudioController.currentSong.value?.let { viewModel.updateSong(it) }
+        }
         var hasPerm = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -2565,8 +2677,8 @@ fun LibraryView(
         displayedSongs = displayedSongs.filter { it.title.contains(viewModel.searchQuery, true) }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Pinned top row: Center "+ Add Music" and Right "Sync" button (IMG_1189) with drop shadows
+    // Top action row containing "+ Add Music" and "Sync" buttons
+    val actionButtons: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2600,8 +2712,11 @@ fun LibraryView(
                 shadowElevation = 3.dp
             )
         }
+    }
 
-        if (viewModel.allSongs.isEmpty()) {
+    if (viewModel.allSongs.isEmpty()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            actionButtons()
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -2693,11 +2808,18 @@ fun LibraryView(
                     }
                 }
             }
-        } else {
-            // Songs scroll smoothly beneath sticky buttons
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                SongList(viewModel, displayedSongs, surfaceColor, textColor)
-            }
+        }
+    } else {
+        // [3] User Requirement: Song ke saath Add music and Sync buttons scroll hone chahiye
+        // Swiping up scrolls the buttons away, swiping down scrolls them back in!
+        Box(modifier = Modifier.fillMaxSize()) {
+            SongList(
+                viewModel = viewModel,
+                songs = displayedSongs,
+                surfaceColor = surfaceColor,
+                textColor = textColor,
+                headerContent = actionButtons
+            )
         }
     }
 }
@@ -3065,7 +3187,13 @@ fun ConvertView(
 }
 
 @Composable
-fun SongList(viewModel: MusicViewModel, songs: List<SongEntity>, surfaceColor: Color, textColor: Color) {
+fun SongList(
+    viewModel: MusicViewModel,
+    songs: List<SongEntity>,
+    surfaceColor: Color,
+    textColor: Color,
+    headerContent: (@Composable () -> Unit)? = null
+) {
     val theme = getAppTheme(viewModel.currentThemeId)
     val isDark = viewModel.isDarkMode
     var longPressedSong by remember { mutableStateOf<SongEntity?>(null) }
@@ -3249,182 +3377,221 @@ fun SongList(viewModel: MusicViewModel, songs: List<SongEntity>, surfaceColor: C
     }
 
     if (songs.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                "Nothing here yet",
-                color = if (isDark) Color.White.copy(alpha = 0.6f) else TextGrey,
-                fontSize = 17.sp
-            )
+        if (headerContent != null) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                headerContent()
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        "Nothing here yet",
+                        color = if (isDark) Color.White.copy(alpha = 0.6f) else TextGrey,
+                        fontSize = 17.sp
+                    )
+                }
+            }
+        } else {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "Nothing here yet",
+                    color = if (isDark) Color.White.copy(alpha = 0.6f) else TextGrey,
+                    fontSize = 17.sp
+                )
+            }
         }
     } else {
+        // [2] Performance: Ultra-smooth scrolling with zero lag (no animateContentSize, efficient click handler)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
         ) {
+            if (headerContent != null) {
+                item(key = "header_actions") {
+                    headerContent()
+                }
+            }
             itemsIndexed(songs, key = { _, s -> s.id }) { index, song ->
                 val isSelected = currentSong?.id == song.id
-                var albumArt by remember(song.uriString) { mutableStateOf<ImageBitmap?>(null) }
-                val context = LocalContext.current
-                LaunchedEffect(song.uriString) { albumArt = ArtCache.get(context, song.uriString) }
-
-                // Frosted Glass Card Styling (IMG_1189, IMG_1190)
-                val themeId = viewModel.currentThemeId
-                val cardShape = RoundedCornerShape(18.dp)
-                val cardBg = if (isSelected) {
-                    viewModel.primaryColor.copy(alpha = if (isDark) 0.22f else 0.14f)
-                } else {
-                    if (isDark) {
-                        when (themeId) {
-                            "rose_blossom" -> Color(0xFF2E151A).copy(alpha = 0.80f)
-                            "sunset_horizon" -> Color(0xFF2C151B).copy(alpha = 0.80f)
-                            "midnight_aurora" -> Color(0xFF0C2428).copy(alpha = 0.80f)
-                            else -> Color(0xFF1B1D26).copy(alpha = 0.78f)
-                        }
-                    } else {
-                        when (themeId) {
-                            "rose_blossom" -> Color(0xFFFFF0F2).copy(alpha = 0.85f)
-                            "sunset_horizon" -> Color(0xFFFFF1EB).copy(alpha = 0.85f)
-                            "midnight_aurora" -> Color(0xFFE0F7FA).copy(alpha = 0.85f)
-                            else -> Color.White.copy(alpha = 0.85f)
-                        }
-                    }
-                }
-                val cardBorderColor = if (isSelected) {
-                    viewModel.primaryColor.copy(alpha = 0.65f)
-                } else {
-                    if (isDark) {
-                        when (themeId) {
-                            "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.20f)
-                            "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.20f)
-                            "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.20f)
-                            else -> Color.White.copy(alpha = 0.12f)
-                        }
-                    } else {
-                        when (themeId) {
-                            "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.15f)
-                            "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.15f)
-                            "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.15f)
-                            else -> Color.White.copy(alpha = 0.95f)
-                        }
-                    }
-                }
-
                 val isThisPlaying = isSelected && isPlaying
 
-                Row(
+                SongItemRow(
+                    song = song,
+                    index = index,
+                    isSelected = isSelected,
+                    isThisPlaying = isThisPlaying,
+                    primaryColor = viewModel.primaryColor,
+                    isDark = isDark,
+                    themeId = viewModel.currentThemeId,
+                    onClick = { AudioController.playSong(song, songs) },
+                    onLongClick = { longPressedSong = song },
+                    onOptionsClick = { longPressedSong = song }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SongItemRow(
+    song: SongEntity,
+    index: Int,
+    isSelected: Boolean,
+    isThisPlaying: Boolean,
+    primaryColor: Color,
+    isDark: Boolean,
+    themeId: String,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onOptionsClick: () -> Unit
+) {
+    var albumArt by remember(song.uriString) { mutableStateOf<ImageBitmap?>(null) }
+    val context = LocalContext.current
+    LaunchedEffect(song.uriString) { albumArt = ArtCache.get(context, song.uriString) }
+
+    // Frosted Glass Card Styling (IMG_1189, IMG_1190)
+    val cardShape = RoundedCornerShape(18.dp)
+    val cardBg = if (isSelected) {
+        primaryColor.copy(alpha = if (isDark) 0.22f else 0.14f)
+    } else {
+        if (isDark) {
+            when (themeId) {
+                "rose_blossom" -> Color(0xFF2E151A).copy(alpha = 0.80f)
+                "sunset_horizon" -> Color(0xFF2C151B).copy(alpha = 0.80f)
+                "midnight_aurora" -> Color(0xFF0C2428).copy(alpha = 0.80f)
+                else -> Color(0xFF1B1D26).copy(alpha = 0.78f)
+            }
+        } else {
+            when (themeId) {
+                "rose_blossom" -> Color(0xFFFFF0F2).copy(alpha = 0.85f)
+                "sunset_horizon" -> Color(0xFFFFF1EB).copy(alpha = 0.85f)
+                "midnight_aurora" -> Color(0xFFE0F7FA).copy(alpha = 0.85f)
+                else -> Color.White.copy(alpha = 0.85f)
+            }
+        }
+    }
+    val cardBorderColor = if (isSelected) {
+        primaryColor.copy(alpha = 0.65f)
+    } else {
+        if (isDark) {
+            when (themeId) {
+                "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.20f)
+                "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.20f)
+                "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.20f)
+                else -> Color.White.copy(alpha = 0.12f)
+            }
+        } else {
+            when (themeId) {
+                "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.15f)
+                "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.15f)
+                "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.15f)
+                else -> Color.White.copy(alpha = 0.95f)
+            }
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp)
+            .shadow(
+                elevation = if (isSelected) 4.dp else 2.dp,
+                shape = cardShape,
+                ambientColor = if (isDark) Color.Black else Color(0x18000000),
+                spotColor = if (isDark) Color.Black else Color(0x25000000)
+            )
+            .clip(cardShape)
+            .background(cardBg)
+            .border(1.2.dp, cardBorderColor, cardShape)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Left circular index badge / logo with 50% transparent live waves when playing
+        Box(
+            modifier = Modifier.size(38.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (albumArt != null) {
+                Image(
+                    bitmap = albumArt!!,
+                    contentDescription = null,
+                    modifier = Modifier.size(38.dp).clip(CircleShape),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                val badgeBg = if (isDark) Color(0xFF282B38) else primaryColor.copy(alpha = 0.12f)
+                val badgeText = if (isDark) Color.White else primaryColor
+                val displayNum = if (song.id in 1..999) "${song.id}" else "${index + 1}"
+
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 5.dp)
-                        .shadow(
-                            elevation = if (isSelected) 4.dp else 2.dp,
-                            shape = cardShape,
-                            ambientColor = if (isDark) Color.Black else Color(0x18000000),
-                            spotColor = if (isDark) Color.Black else Color(0x25000000)
-                        )
-                        .background(cardBg, cardShape)
-                        .border(1.2.dp, cardBorderColor, cardShape)
-                        .animateContentSize(
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioLowBouncy,
-                                stiffness = Spring.StiffnessLow
-                            )
-                        )
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onLongPress = { longPressedSong = song },
-                                onTap = { AudioController.playSong(song, songs) }
-                            )
-                        }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .size(38.dp)
+                        .background(badgeBg, CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    // Left circular index badge / logo with 50% transparent live waves when playing
-                    Box(
-                        modifier = Modifier.size(38.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (albumArt != null) {
-                            Image(
-                                bitmap = albumArt!!,
-                                contentDescription = null,
-                                modifier = Modifier.size(38.dp).clip(CircleShape),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            val badgeBg = if (isDark) Color(0xFF282B38) else viewModel.primaryColor.copy(alpha = 0.12f)
-                            val badgeText = if (isDark) Color.White else viewModel.primaryColor
-                            val displayNum = if (song.id in 1..999) "${song.id}" else "${index + 1}"
-
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .background(badgeBg, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (song.isPinned) {
-                                    Icon(Icons.Default.PushPin, contentDescription = null, tint = badgeText, modifier = Modifier.size(16.dp))
-                                } else {
-                                    Text(
-                                        text = displayNum,
-                                        color = badgeText,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-                        }
-
-                        if (isThisPlaying) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.50f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                PlayingAudioWaves(color = Color.White)
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    Text(
-                        text = song.title,
-                        color = if (isSelected) viewModel.primaryColor else (if (isDark) Color(0xFFF2F4F8) else Color(0xFF1C1C1E)),
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    if (song.isFavorite) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(
-                            Icons.Filled.Favorite,
-                            contentDescription = "Favorite",
-                            tint = Color(0xFFFF2D55),
-                            modifier = Modifier.size(20.dp)
+                    if (song.isPinned) {
+                        Icon(Icons.Default.PushPin, contentDescription = null, tint = badgeText, modifier = Modifier.size(16.dp))
+                    } else {
+                        Text(
+                            text = displayNum,
+                            color = badgeText,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
                         )
                     }
+                }
+            }
 
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    // 3-dots Glass Options Button
-                    GlassCircleButton(
-                        icon = Icons.Default.MoreVert,
-                        contentDescription = "Options",
-                        onClick = { longPressedSong = song },
-                        size = 32.dp,
-                        iconSize = 18.dp,
-                        tint = if (isDark) Color(0xFF8E92A2) else Color(0xFF8E8E93),
-                        glassColor = Color.Transparent,
-                        borderColor = Color.Transparent
-                    )
+            if (isThisPlaying) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.50f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    PlayingAudioWaves(color = Color.White)
                 }
             }
         }
+
+        Spacer(modifier = Modifier.width(14.dp))
+
+        Text(
+            text = song.title,
+            color = if (isSelected) primaryColor else (if (isDark) Color(0xFFF2F4F8) else Color(0xFF1C1C1E)),
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+            fontSize = 15.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+
+        if (song.isFavorite) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                Icons.Filled.Favorite,
+                contentDescription = "Favorite",
+                tint = Color(0xFFFF2D55),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(6.dp))
+
+        // 3-dots Glass Options Button
+        GlassCircleButton(
+            icon = Icons.Default.MoreVert,
+            contentDescription = "Options",
+            onClick = onOptionsClick,
+            size = 32.dp,
+            iconSize = 18.dp,
+            tint = if (isDark) Color(0xFF8E92A2) else Color(0xFF8E8E93),
+            glassColor = Color.Transparent,
+            borderColor = Color.Transparent
+        )
     }
 }
 
