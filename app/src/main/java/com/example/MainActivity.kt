@@ -398,6 +398,77 @@ fun Modifier.dashedBorder(
 
 enum class RepeatMode { ALL, ONE, SHUFFLE }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NexoSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null,
+    colors: SliderColors = SliderDefaults.colors(),
+    thumbColor: Color = Color.White
+) {
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        valueRange = valueRange,
+        steps = steps,
+        onValueChangeFinished = onValueChangeFinished,
+        colors = colors,
+        thumb = {
+            Box(
+                modifier = Modifier
+                    .size(11.dp)
+                    .background(thumbColor, CircleShape)
+            )
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NexoRangeSlider(
+    value: ClosedFloatingPointRange<Float>,
+    onValueChange: (ClosedFloatingPointRange<Float>) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null,
+    colors: SliderColors = SliderDefaults.colors(),
+    thumbColor: Color = Color.White
+) {
+    RangeSlider(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        valueRange = valueRange,
+        steps = steps,
+        onValueChangeFinished = onValueChangeFinished,
+        colors = colors,
+        startThumb = {
+            Box(
+                modifier = Modifier
+                    .size(11.dp)
+                    .background(thumbColor, CircleShape)
+            )
+        },
+        endThumb = {
+            Box(
+                modifier = Modifier
+                    .size(11.dp)
+                    .background(thumbColor, CircleShape)
+            )
+        }
+    )
+}
+
 // --- Album Art Cache ---
 object ArtCache {
     private val thumbCache = android.util.LruCache<String, ImageBitmap>(200)
@@ -723,6 +794,7 @@ object AudioController {
             RepeatMode.ONE -> RepeatMode.SHUFFLE
             RepeatMode.SHUFFLE -> RepeatMode.ALL
         }
+        updateNotification()
     }
 
     var onToggleFavorite: (() -> Unit)? = null
@@ -793,20 +865,6 @@ class MusicService : Service() {
     }
 
     private fun showNotification() {
-        // [1] User Requirement: Song Ko Agar Koi pause Kar deta Hai to notification baar Remove Ho jana chahiye
-        if (!AudioController.isPlaying.value) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-            } else {
-                @Suppress("DEPRECATION")
-                stopForeground(true)
-            }
-            val notifManager = getSystemService(NotificationManager::class.java)
-            notifManager?.cancel(1)
-            mediaSession?.isActive = false
-            return
-        }
-
         val song = AudioController.currentSong.value ?: return
 
         serviceScope.launch {
@@ -822,7 +880,6 @@ class MusicService : Service() {
             mediaSession?.isActive = true
 
             // Update MediaSession Metadata for modern notification system control bars (Android 11, 12, 13, 14, 15)
-            // Displays high-res album art background, interactive wavy seeker bar, and metadata
             val metadataBuilder = MediaMetadataCompat.Builder()
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE, song.title)
                 .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "Nexo Audio")
@@ -840,6 +897,7 @@ class MusicService : Service() {
             mediaSession?.setMetadata(metadataBuilder.build())
 
             // Update active playback status so wavy seeker bar and scrubbing work smoothly
+            val state = if (AudioController.isPlaying.value) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
             val playbackState = PlaybackStateCompat.Builder()
                 .setActions(
                     PlaybackStateCompat.ACTION_PLAY or
@@ -851,7 +909,7 @@ class MusicService : Service() {
                     PlaybackStateCompat.ACTION_SEEK_TO or
                     PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE
                 )
-                .setState(PlaybackStateCompat.STATE_PLAYING, AudioController.currentPosition.value.toLong(), 1.0f)
+                .setState(state, AudioController.currentPosition.value.toLong(), 1.0f)
                 .build()
             mediaSession?.setPlaybackState(playbackState)
 
@@ -866,12 +924,25 @@ class MusicService : Service() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
 
-            // Control Intent Receivers: Spotify 5-action layout: [Shuffle] [Prev] [Play/Pause] [Next] [Favorite (+)]
+            // Control Intent Receivers: Spotify 5-action layout: [Shuffle/Repeat] [Prev] [Play/Pause] [Next] [Close (X)]
             val shuffleIntent = PendingIntent.getBroadcast(this@MusicService, 10, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("SHUFFLE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val prevIntent = PendingIntent.getBroadcast(this@MusicService, 3, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("PREV"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val playIntent = PendingIntent.getBroadcast(this@MusicService, 1, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("PLAY_PAUSE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val nextIntent = PendingIntent.getBroadcast(this@MusicService, 2, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("NEXT"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val favIntent = PendingIntent.getBroadcast(this@MusicService, 11, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("FAVORITE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val closeIntent = PendingIntent.getBroadcast(this@MusicService, 12, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("STOP"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+            val repeatIcon = when (AudioController.repeatMode.value) {
+                RepeatMode.ONE -> R.drawable.ic_notif_repeat_one
+                RepeatMode.ALL -> R.drawable.ic_notif_repeat
+                RepeatMode.SHUFFLE -> R.drawable.ic_notif_shuffle
+            }
+            val repeatTitle = when (AudioController.repeatMode.value) {
+                RepeatMode.ONE -> "Repeat One"
+                RepeatMode.ALL -> "Repeat All"
+                RepeatMode.SHUFFLE -> "Shuffle"
+            }
+            val playPauseIcon = if (AudioController.isPlaying.value) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
+            val playPauseTitle = if (AudioController.isPlaying.value) "Pause" else "Play"
 
             val notif = NotificationCompat.Builder(this@MusicService, "NEXO_MUSIC")
                 .setContentTitle(song.title)
@@ -880,22 +951,33 @@ class MusicService : Service() {
                 .setSmallIcon(R.drawable.ic_nexo_notif)
                 .setLargeIcon(finalBitmap)
                 .setContentIntent(contentIntent)
-                // 5 Spotify-style actions (IMG_0137.jpeg)
-                .addAction(R.drawable.ic_notif_shuffle, "Shuffle", shuffleIntent) // 0
+                // 5 Spotify-style actions (with Close "X" button and Dynamic Repeat Mode)
+                .addAction(repeatIcon, repeatTitle, shuffleIntent)                 // 0
                 .addAction(R.drawable.ic_notif_prev, "Previous", prevIntent)       // 1
-                .addAction(R.drawable.ic_notif_pause, "Pause", playIntent)         // 2
+                .addAction(playPauseIcon, playPauseTitle, playIntent)              // 2
                 .addAction(R.drawable.ic_notif_next, "Next", nextIntent)           // 3
-                .addAction(R.drawable.ic_notif_add, "Add to Favorites", favIntent) // 4
+                .addAction(R.drawable.ic_notif_close, "Close", closeIntent)        // 4
                 // Format card layout as system Media Style widget
                 .setStyle(androidx.media.app.NotificationCompat.MediaStyle()
                     .setMediaSession(mediaSession?.sessionToken)
-                    // Display standard control buttons (Prev, Pause, Next) in compact mode
+                    // Display standard control buttons (Prev, Play/Pause, Next) in compact view
                     .setShowActionsInCompactView(1, 2, 3)
                 )
-                .setOngoing(true)
+                .setOngoing(AudioController.isPlaying.value)
                 .build()
 
-            startForeground(1, notif)
+            if (AudioController.isPlaying.value) {
+                startForeground(1, notif)
+            } else {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    stopForeground(STOP_FOREGROUND_DETACH)
+                } else {
+                    @Suppress("DEPRECATION")
+                    stopForeground(false)
+                }
+                val notifManager = getSystemService(NotificationManager::class.java)
+                notifManager?.notify(1, notif)
+            }
         }
     }
 
@@ -917,6 +999,12 @@ class MusicActionReceiver : BroadcastReceiver() {
             "REWIND" -> AudioController.rewind15s()
             "SHUFFLE" -> AudioController.toggleRepeat()
             "FAVORITE" -> AudioController.toggleCurrentFavorite()
+            "STOP" -> {
+                if (!AudioController.isPlaying.value) {
+                    val stopIntent = Intent(context, MusicService::class.java).apply { action = "STOP" }
+                    context.startService(stopIntent)
+                }
+            }
         }
     }
 }
@@ -1075,6 +1163,29 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    fun deleteSongFromDevice(context: Context, song: SongEntity) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                try {
+                    val uri = Uri.parse(song.uriString)
+                    if (uri.scheme == "content") {
+                        context.contentResolver.delete(uri, null, null)
+                    } else {
+                        val file = java.io.File(uri.path ?: "")
+                        if (file.exists()) {
+                            file.delete()
+                        }
+                    }
+                } catch (e: SecurityException) {
+                    // Fail silently or handle SecurityException on Android 10+
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+            deleteSong(song)
+        }
+    }
     
     fun addMood(name: String) { viewModelScope.launch { if (name.isNotBlank()) dao.insertMood(MoodEntity(name = name)) } }
     fun deleteMood(mood: MoodEntity) {
@@ -1120,6 +1231,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             }
             delay(1500) // Keep animation visible for a moment
             isSyncing = false
+        }
+    }
+
+    fun autoSyncIfNeeded(context: Context) {
+        val hasSynced = prefs.getBoolean("has_done_first_sync", false)
+        if (!hasSynced) {
+            autoSync(context)
+            prefs.edit().putBoolean("has_done_first_sync", true).apply()
         }
     }
 
@@ -1547,7 +1666,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { map ->
-        if (map.values.any { it }) viewModel.autoSync(context)
+        if (map.values.any { it }) viewModel.autoSyncIfNeeded(context)
     }
 
     val requestPermissions: () -> Unit = {
@@ -1571,7 +1690,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
         } else {
             hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
         }
-        if (hasPerm) viewModel.autoSync(context) else requestPermissions()
+        if (hasPerm) viewModel.autoSyncIfNeeded(context) else requestPermissions()
     }
 
     val addMusicLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris -> viewModel.addFiles(uris, context, isVideo = false) }
@@ -1913,11 +2032,11 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                                             contentDescription = "Favorites",
                                             onClick = { viewModel.showFavoritesPage = true },
                                             tint = if (viewModel.allSongs.any { it.isFavorite }) Color(0xFFFF2D55) else textColor,
-                                            glassColor = topBtnBg,
-                                            borderColor = topBtnBorder,
+                                            glassColor = Color.Transparent,
+                                            borderColor = Color.Transparent,
                                             size = 40.dp,
                                             iconSize = 22.dp,
-                                            shadowElevation = 2.dp
+                                            shadowElevation = 0.dp
                                         )
 
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -1927,15 +2046,6 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .height(42.dp)
-                                                .shadow(
-                                                    elevation = 2.dp,
-                                                    shape = RoundedCornerShape(21.dp),
-                                                    ambientColor = Color(0x15000000),
-                                                    spotColor = Color(0x20000000)
-                                                )
-                                                .clip(RoundedCornerShape(21.dp))
-                                                .background(if (viewModel.isDarkMode) Color(0xFF242735).copy(alpha = 0.85f) else Color(0xFFF3F4F8))
-                                                .border(1.dp, topBtnBorder, RoundedCornerShape(21.dp))
                                                 .padding(horizontal = 12.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -1989,11 +2099,11 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                                             contentDescription = "Equalizer",
                                             onClick = { showEqualizer = true },
                                             tint = textColor,
-                                            glassColor = topBtnBg,
-                                            borderColor = topBtnBorder,
+                                            glassColor = Color.Transparent,
+                                            borderColor = Color.Transparent,
                                             size = 40.dp,
                                             iconSize = 22.dp,
-                                            shadowElevation = 2.dp
+                                            shadowElevation = 0.dp
                                         )
 
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -2003,11 +2113,11 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                                             contentDescription = "Settings",
                                             onClick = { showGlobalSettings = true },
                                             tint = textColor,
-                                            glassColor = topBtnBg,
-                                            borderColor = topBtnBorder,
+                                            glassColor = Color.Transparent,
+                                            borderColor = Color.Transparent,
                                             size = 40.dp,
                                             iconSize = 22.dp,
-                                            shadowElevation = 2.dp
+                                            shadowElevation = 0.dp
                                         )
                                     }
                                 }
@@ -3366,9 +3476,21 @@ fun SongList(
                     icon = Icons.Outlined.Delete,
                     isDark = isDark,
                     tint = Color(0xFFFF3B30),
-                    showDivider = false,
                     onClick = {
                         viewModel.deleteSong(longPressedSong!!)
+                        longPressedSong = null
+                    }
+                )
+
+                val currentContext = LocalContext.current
+                GlassPopupActionRow(
+                    title = "Delete from Device",
+                    icon = Icons.Outlined.DeleteForever,
+                    isDark = isDark,
+                    tint = Color(0xFFFF3B30),
+                    showDivider = false,
+                    onClick = {
+                        viewModel.deleteSongFromDevice(currentContext, longPressedSong!!)
                         longPressedSong = null
                     }
                 )
@@ -4266,64 +4388,70 @@ fun BottomPlayer(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // One, Shuffle, All Repeat Mode Button with polished UI and drop shadow
-                        val (modeIcon, modeLabel) = when (repeatMode) {
-                            RepeatMode.ALL -> Pair(Icons.Default.Repeat, "All")
-                            RepeatMode.ONE -> Pair(Icons.Default.RepeatOne, "One")
-                            RepeatMode.SHUFFLE -> Pair(Icons.Default.Shuffle, "Shuffle")
-                        }
-                        val isModeActive = repeatMode != RepeatMode.ALL
-                        val modeTintColor = if (isModeActive) {
-                            viewModel.primaryColor
-                        } else {
-                            if (isDark) Color.White else Color(0xFF1C1C1E)
-                        }
-                        val modeBgColor = if (isModeActive) {
-                            viewModel.primaryColor.copy(alpha = if (isDark) 0.22f else 0.14f)
-                        } else {
-                            if (isDark) Color(0xFF262938).copy(alpha = 0.90f) else Color(0xFFF3F4F8)
-                        }
-                        val modeBorderColor = if (isModeActive) {
-                            viewModel.primaryColor.copy(alpha = 0.80f)
-                        } else {
-                            if (isDark) Color.White.copy(alpha = 0.18f) else Color(0xFFD6D8E1)
-                        }
-
-                        Surface(
-                            onClick = { AudioController.toggleRepeat(); viewModel.savePrefs() },
-                            shape = RoundedCornerShape(16.dp),
-                            color = modeBgColor,
-                            border = BorderStroke(1.2.dp, modeBorderColor),
-                            modifier = Modifier
-                                .height(34.dp)
-                                .widthIn(min = 76.dp)
-                                .shadow(
-                                    elevation = 4.dp,
-                                    shape = RoundedCornerShape(16.dp),
-                                    ambientColor = if (isDark) Color.Black else Color(0x30000000),
-                                    spotColor = if (isDark) Color.Black else Color(0x40000000)
-                                )
+                        // Symmetrical Left section (Width 84.dp) to guarantee centered Play/Pause
+                        Box(
+                            modifier = Modifier.width(84.dp),
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            Row(
+                            // One, Shuffle, All Repeat Mode Button with polished UI and drop shadow
+                            val (modeIcon, modeLabel) = when (repeatMode) {
+                                RepeatMode.ALL -> Pair(Icons.Default.Repeat, "All")
+                                RepeatMode.ONE -> Pair(Icons.Default.RepeatOne, "One")
+                                RepeatMode.SHUFFLE -> Pair(Icons.Default.Shuffle, "Shuffle")
+                            }
+                            val isModeActive = repeatMode != RepeatMode.ALL
+                            val modeTintColor = if (isModeActive) {
+                                viewModel.primaryColor
+                            } else {
+                                if (isDark) Color.White else Color(0xFF1C1C1E)
+                            }
+                            val modeBgColor = if (isModeActive) {
+                                viewModel.primaryColor.copy(alpha = if (isDark) 0.22f else 0.14f)
+                            } else {
+                                if (isDark) Color(0xFF262938).copy(alpha = 0.90f) else Color(0xFFF3F4F8)
+                            }
+                            val modeBorderColor = if (isModeActive) {
+                                viewModel.primaryColor.copy(alpha = 0.80f)
+                            } else {
+                                if (isDark) Color.White.copy(alpha = 0.18f) else Color(0xFFD6D8E1)
+                            }
+
+                            Surface(
+                                onClick = { AudioController.toggleRepeat(); viewModel.savePrefs() },
+                                shape = RoundedCornerShape(16.dp),
+                                color = modeBgColor,
+                                border = BorderStroke(1.2.dp, modeBorderColor),
                                 modifier = Modifier
-                                    .fillMaxHeight()
-                                    .padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                                    .height(34.dp)
+                                    .widthIn(min = 76.dp)
+                                    .shadow(
+                                        elevation = 4.dp,
+                                        shape = RoundedCornerShape(16.dp),
+                                        ambientColor = if (isDark) Color.Black else Color(0x30000000),
+                                        spotColor = if (isDark) Color.Black else Color(0x40000000)
+                                    )
                             ) {
-                                Icon(
-                                    imageVector = modeIcon,
-                                    contentDescription = "Repeat Mode: $modeLabel",
-                                    tint = modeTintColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = modeLabel,
-                                    color = modeTintColor,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .padding(horizontal = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = modeIcon,
+                                        contentDescription = "Repeat Mode: $modeLabel",
+                                        tint = modeTintColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = modeLabel,
+                                        color = modeTintColor,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
 
@@ -4339,6 +4467,7 @@ fun BottomPlayer(
                             )
                         }
 
+                        // Symmetrical Play/Pause button in absolute visual center
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
@@ -4374,16 +4503,22 @@ fun BottomPlayer(
                             )
                         }
 
-                        IconButton(
-                            onClick = { showSpeedSettings = true },
-                            modifier = Modifier.size(40.dp)
+                        // Symmetrical Right section (Width 84.dp) to guarantee centered Play/Pause
+                        Box(
+                            modifier = Modifier.width(84.dp),
+                            contentAlignment = Alignment.CenterEnd
                         ) {
-                            Icon(
-                                Icons.Default.Apps,
-                                contentDescription = "Speed",
-                                tint = if (isDark) Color.White else Color(0xFF1C1C1E),
-                                modifier = Modifier.size(24.dp)
-                            )
+                            IconButton(
+                                onClick = { showSpeedSettings = true },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Apps,
+                                    contentDescription = "Speed",
+                                    tint = if (isDark) Color.White else Color(0xFF1C1C1E),
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
                         }
                     }
 
