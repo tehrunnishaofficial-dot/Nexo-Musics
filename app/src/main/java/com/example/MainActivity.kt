@@ -492,8 +492,8 @@ fun NexoRangeSlider(
 
 // --- Album Art Cache ---
 object ArtCache {
-    private val thumbCache = android.util.LruCache<String, ImageBitmap>(200)
-    private val fullCache = android.util.LruCache<String, Bitmap>(20)
+    private val thumbCache = android.util.LruCache<String, ImageBitmap>(80)
+    private val fullCache = android.util.LruCache<String, Bitmap>(8)
     private val noArtUris = Collections.synchronizedSet(HashSet<String>())
 
     suspend fun get(context: Context, uriString: String): ImageBitmap? {
@@ -3560,11 +3560,11 @@ fun SongList(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
         ) {
             if (headerContent != null) {
-                item(key = "header_actions") {
+                item(key = "header_actions", contentType = { "header" }) {
                     headerContent()
                 }
             }
-            itemsIndexed(songs, key = { _, s -> s.id }) { index, song ->
+            itemsIndexed(songs, key = { _, s -> s.id }, contentType = { _, _ -> "song" }) { index, song ->
                 val isSelected = currentSong?.id == song.id
                 val isThisPlaying = isSelected && isPlaying
 
@@ -3604,46 +3604,54 @@ private fun SongItemRow(
     LaunchedEffect(song.uriString) { albumArt = ArtCache.get(context, song.uriString) }
 
     // Frosted Glass Card Styling (IMG_1189, IMG_1190)
-    val cardShape = RoundedCornerShape(18.dp)
-    val cardBg = if (isSelected) {
-        primaryColor.copy(alpha = if (isDark) 0.22f else 0.14f)
-    } else {
-        if (isDark) {
-            when (themeId) {
-                "ios_vision" -> Color(0xFF1C1C1E).copy(alpha = 0.40f)
-                "rose_blossom" -> Color(0xFF2E151A).copy(alpha = 0.80f)
-                "sunset_horizon" -> Color(0xFF2C151B).copy(alpha = 0.80f)
-                "midnight_aurora" -> Color(0xFF0C2428).copy(alpha = 0.80f)
-                else -> Color(0xFF1B1D26).copy(alpha = 0.78f)
-            }
-        } else {
-            when (themeId) {
-                "ios_vision" -> Color.White.copy(alpha = 0.45f)
-                "rose_blossom" -> Color(0xFFFFF0F2).copy(alpha = 0.85f)
-                "sunset_horizon" -> Color(0xFFFFF1EB).copy(alpha = 0.85f)
-                "midnight_aurora" -> Color(0xFFE0F7FA).copy(alpha = 0.85f)
-                else -> Color.White.copy(alpha = 0.85f)
+    val cardShape = remember { RoundedCornerShape(18.dp) }
+    val cardBg by remember(isSelected, isDark, themeId, primaryColor) {
+        derivedStateOf {
+            if (isSelected) {
+                primaryColor.copy(alpha = if (isDark) 0.22f else 0.14f)
+            } else {
+                if (isDark) {
+                    when (themeId) {
+                        "ios_vision" -> Color(0xFF1C1C1E).copy(alpha = 0.40f)
+                        "rose_blossom" -> Color(0xFF2E151A).copy(alpha = 0.80f)
+                        "sunset_horizon" -> Color(0xFF2C151B).copy(alpha = 0.80f)
+                        "midnight_aurora" -> Color(0xFF0C2428).copy(alpha = 0.80f)
+                        else -> Color(0xFF1B1D26).copy(alpha = 0.78f)
+                    }
+                } else {
+                    when (themeId) {
+                        "ios_vision" -> Color.White.copy(alpha = 0.45f)
+                        "rose_blossom" -> Color(0xFFFFF0F2).copy(alpha = 0.85f)
+                        "sunset_horizon" -> Color(0xFFFFF1EB).copy(alpha = 0.85f)
+                        "midnight_aurora" -> Color(0xFFE0F7FA).copy(alpha = 0.85f)
+                        else -> Color.White.copy(alpha = 0.85f)
+                    }
+                }
             }
         }
     }
-    val cardBorderColor = if (isSelected) {
-        primaryColor.copy(alpha = 0.65f)
-    } else {
-        if (isDark) {
-            when (themeId) {
-                "ios_vision" -> Color.White.copy(alpha = 0.20f)
-                "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.20f)
-                "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.20f)
-                "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.20f)
-                else -> Color.White.copy(alpha = 0.12f)
-            }
-        } else {
-            when (themeId) {
-                "ios_vision" -> Color.White.copy(alpha = 0.60f)
-                "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.15f)
-                "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.15f)
-                "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.15f)
-                else -> Color.White.copy(alpha = 0.95f)
+    val cardBorderColor by remember(isSelected, isDark, themeId, primaryColor) {
+        derivedStateOf {
+            if (isSelected) {
+                primaryColor.copy(alpha = 0.65f)
+            } else {
+                if (isDark) {
+                    when (themeId) {
+                        "ios_vision" -> Color.White.copy(alpha = 0.20f)
+                        "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.20f)
+                        "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.20f)
+                        "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.20f)
+                        else -> Color.White.copy(alpha = 0.12f)
+                    }
+                } else {
+                    when (themeId) {
+                        "ios_vision" -> Color.White.copy(alpha = 0.60f)
+                        "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.15f)
+                        "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.15f)
+                        "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.15f)
+                        else -> Color.White.copy(alpha = 0.95f)
+                    }
+                }
             }
         }
     }
@@ -3756,6 +3764,46 @@ private fun SongItemRow(
 }
 
 @Composable
+fun PlayerProgressSlider(
+    isDark: Boolean,
+    primaryColor: Color,
+    isFullScreen: Boolean = false
+) {
+    val currentPosition by AudioController.currentPosition.collectAsState()
+    val duration by AudioController.duration.collectAsState()
+    
+    val timeColor = if (isFullScreen) Color.White.copy(alpha = 0.8f) else (if (isDark) Color(0xFFD1D5DB) else Color(0xFF4B5563))
+
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            formatTime(currentPosition),
+            color = timeColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Slider(
+            value = currentPosition.toFloat(),
+            onValueChange = { AudioController.seekTo(it.toInt()) },
+            valueRange = 0f..max(1f, duration.toFloat()),
+            modifier = Modifier.weight(1f),
+            colors = SliderDefaults.colors(
+                thumbColor = if (isFullScreen) Color.White else primaryColor,
+                activeTrackColor = if (isFullScreen) Color.White else primaryColor,
+                inactiveTrackColor = if (isFullScreen) Color.White.copy(alpha = 0.3f) else (if (isDark) Color.White.copy(alpha = 0.25f) else Color(0xFFD1D5DB))
+            )
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            formatTime(duration),
+            color = timeColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
 fun FullScreenPlayer(
     viewModel: MusicViewModel,
     theme: NexoTheme,
@@ -3767,17 +3815,20 @@ fun FullScreenPlayer(
     val isPlaying by AudioController.isPlaying.collectAsState()
     val localRotatingAngle = rememberRotatingAngle(isPlaying = isPlaying, speedDegreesPerSec = 40f)
     val currentSong by AudioController.currentSong.collectAsState()
-    val currentPosition by AudioController.currentPosition.collectAsState()
     val duration by AudioController.duration.collectAsState()
     val repeatMode by AudioController.repeatMode.collectAsState()
     val volume by AudioController.volume.collectAsState()
     val playbackSpeed by AudioController.playbackSpeed.collectAsState()
     val playbackPitch by AudioController.playbackPitch.collectAsState()
+    
+    // Note: currentPosition collection moved to PlayerProgressSlider to optimize recomposition
 
     var showVolumeSettings by remember { mutableStateOf(false) }
     var showTrimSettings by remember { mutableStateOf(false) }
     var showSpeedSettings by remember { mutableStateOf(false) }
-    val dialogTextColor = if (theme.isGradient) Color.White else (if (viewModel.isDarkMode) TextLight else TextDark)
+    val dialogTextColor by remember(theme.isGradient, viewModel.isDarkMode) {
+        derivedStateOf { if (theme.isGradient) Color.White else (if (viewModel.isDarkMode) TextLight else TextDark) }
+    }
 
     var discSpringEntered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { discSpringEntered = true }
@@ -4073,37 +4124,8 @@ fun FullScreenPlayer(
                 }
             }
 
-            // 4. Progress Seek Bar & Timers
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Slider(
-                    value = currentPosition.toFloat(),
-                    onValueChange = { AudioController.seekTo(it.toInt()) },
-                    valueRange = 0f..max(1f, duration.toFloat()),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = Color.White,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.35f)
-                    )
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        formatTime(currentPosition),
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        formatTime(duration),
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
+            // 4. Progress Seek Bar & Timers (Optimized recomposition)
+            PlayerProgressSlider(isDark = viewModel.isDarkMode, primaryColor = viewModel.primaryColor, isFullScreen = true)
 
             // 5. Main Playback Controls
             Row(
@@ -4280,15 +4302,17 @@ fun BottomPlayer(
 ) {
     val isPlaying by AudioController.isPlaying.collectAsState()
     val currentSong by AudioController.currentSong.collectAsState()
-    val currentPosition by AudioController.currentPosition.collectAsState()
-    val duration by AudioController.duration.collectAsState()
     val repeatMode by AudioController.repeatMode.collectAsState()
     val volume by AudioController.volume.collectAsState()
     val playbackSpeed by AudioController.playbackSpeed.collectAsState()
+    
+    // Note: currentPosition and duration moved to PlayerProgressSlider to optimize recomposition
 
     var showVolumeSettings by remember { mutableStateOf(false) }
     var showSpeedSettings by remember { mutableStateOf(false) }
-    val dialogTextColor = if (theme.isGradient) Color.White else (if (viewModel.isDarkMode) TextLight else TextDark)
+    val dialogTextColor by remember(theme.isGradient, viewModel.isDarkMode) {
+        derivedStateOf { if (theme.isGradient) Color.White else (if (viewModel.isDarkMode) TextLight else TextDark) }
+    }
 
     var albumArt by remember(currentSong?.uriString) { mutableStateOf<ImageBitmap?>(null) }
     val context = LocalContext.current
@@ -4393,34 +4417,8 @@ fun BottomPlayer(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Progress Slider & Timers with high contrast
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            formatTime(currentPosition),
-                            color = if (isDark) Color(0xFFD1D5DB) else Color(0xFF4B5563),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Slider(
-                            value = currentPosition.toFloat(),
-                            onValueChange = { AudioController.seekTo(it.toInt()) },
-                            valueRange = 0f..max(1f, duration.toFloat()),
-                            modifier = Modifier.weight(1f),
-                            colors = SliderDefaults.colors(
-                                thumbColor = viewModel.primaryColor,
-                                activeTrackColor = viewModel.primaryColor,
-                                inactiveTrackColor = if (isDark) Color.White.copy(alpha = 0.25f) else Color(0xFFD1D5DB)
-                            )
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            formatTime(duration),
-                            color = if (isDark) Color(0xFFD1D5DB) else Color(0xFF4B5563),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    // Progress Slider & Timers (Optimized recomposition)
+                    PlayerProgressSlider(isDark = isDark, primaryColor = viewModel.primaryColor, isFullScreen = false)
 
                     // Playback Buttons with shadows and high contrast
                     Row(
