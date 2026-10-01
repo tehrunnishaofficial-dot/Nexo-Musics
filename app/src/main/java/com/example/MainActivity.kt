@@ -54,7 +54,6 @@ import java.util.Collections
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -288,7 +287,7 @@ val MidnightAuroraDarkBrush = Brush.verticalGradient(
 // Single Default Theme based on IMG_1188, IMG_1189, IMG_1190
 val FrostedGlassTheme = NexoTheme(
     id = "frosted_glass",
-    name = "Frosted Glassmorphism",
+    name = "Default",
     isGradient = false,
     backgroundBrush = FrostedGlassLightBrush,
     cardColor = Color.White.copy(alpha = 0.82f),
@@ -358,245 +357,34 @@ val MidnightAuroraTheme = NexoTheme(
     previewGradient = listOf(Color(0xFFE0F7FA), Color(0xFFE8F5E9))
 )
 
-// --- iOS Vision Glass Themes and other premium glassmorphic presets ---
-val IOSVisionLightBrush = Brush.verticalGradient(
-    listOf(
-        Color(0xFFFCD5CE), // Warm soft peach (from screenshot!)
-        Color(0xFFFFB5A7), // Soft sunset pink
-        Color(0xFFF8EDEB)  // Soft light warm sand
-    )
-)
-val IOSVisionDarkBrush = Brush.verticalGradient(
-    listOf(
-        Color(0xFF2D1E1B), // Warm deep peach
-        Color(0xFF1F1210)
-    )
-)
-
-val AnimatedGlassLightBrush = Brush.verticalGradient(
-    listOf(
-        Color(0xFFD8B4F8), // Soft violet
-        Color(0xFFA7ECE8), // Soft glass teal
-        Color(0xFFFDF7C3)  // Cream yellow
-    )
-)
-val AnimatedGlassDarkBrush = Brush.verticalGradient(
-    listOf(
-        Color(0xFF1E1428),
-        Color(0xFF0F1E21)
-    )
-)
-
-val UniversalRainbowLightBrush = Brush.verticalGradient(
-    listOf(
-        Color(0xFFFFB7B2), // Rainbow pink
-        Color(0xFFFFDAC1), // Rainbow orange
-        Color(0xFFE2F0CB), // Rainbow green
-        Color(0xFFB5EAD7), // Rainbow teal
-        Color(0xFFC7CEEA)  // Rainbow lavender
-    )
-)
-val UniversalRainbowDarkBrush = Brush.verticalGradient(
-    listOf(
-        Color(0xFF241517),
-        Color(0xFF141C1A),
-        Color(0xFF161521)
-    )
-)
-
-val DarkThemeLightBrush = Brush.verticalGradient(
-    listOf(
-        Color(0xFF2C2C2E),
-        Color(0xFF1C1C1E),
-        Color(0xFF121212)
-    )
-)
-val DarkThemeDarkBrush = Brush.verticalGradient(
-    listOf(
-        Color(0xFF1A1A1A),
-        Color(0xFF121212),
-        Color(0xFF0A0A0A)
-    )
-)
-
-val BlackWhiteLightBrush = Brush.verticalGradient(
-    listOf(
-        Color(0xFFFFFFFF),
-        Color(0xFFE5E5EA),
-        Color(0xFFD1D1D6)
-    )
-)
-val BlackWhiteDarkBrush = Brush.verticalGradient(
-    listOf(
-        Color(0xFF1C1C1E),
-        Color(0xFF000000)
-    )
-)
-
-val GoldenBrownLightBrush = Brush.verticalGradient(
-    listOf(
-        Color(0xFFF7E7CE), // Golden sand
-        Color(0xFFE3C5A8), // Warm light amber
-        Color(0xFFD2B48C)  // Light tan brown
-    )
-)
-val GoldenBrownDarkBrush = Brush.verticalGradient(
-    listOf(
-        Color(0xFF251F14), // Dark deep amber
-        Color(0xFF19140B),
-        Color(0xFF120E05)
-    )
-)
-
-val MidnightBlueLightBrush = Brush.verticalGradient(
-    listOf(
-        Color(0xFFE1F5FE), // Soft icy blue
-        Color(0xFFB3E5FC),
-        Color(0xFFE3F2FD)
-    )
-)
-val MidnightBlueDarkBrush = Brush.verticalGradient(
-    listOf(
-        Color(0xFF0D1B2A), // Sapphire midnight blue
-        Color(0xFF0F172A),
-        Color(0xFF010B14)
-    )
-)
-
 val IOSVisionTheme = NexoTheme(
-    id = "ios_vision_glass",
+    id = "ios_vision",
     name = "IOS VISSION",
     isGradient = false,
-    backgroundBrush = IOSVisionLightBrush,
-    cardColor = Color(0xFFFFF0EC).copy(alpha = 0.55f),
-    cardBorderColor = Color.White.copy(alpha = 0.70f),
-    primaryColor = Color(0xFFFF7E67), // Vibrant peach coral
-    textColor = Color(0xFF4A1E17),
-    secondaryTextColor = Color(0xFF8C5B52),
-    searchBarColor = Color(0xFFFFF3EE).copy(alpha = 0.50f),
-    playerBackground = Color(0xFFFFF3EE).copy(alpha = 0.70f),
-    playerBrush = Brush.verticalGradient(
-        listOf(Color(0xFFFFF5F0).copy(alpha = 0.75f), Color(0xFFFFEAE4).copy(alpha = 0.75f))
+    backgroundBrush = Brush.verticalGradient(
+        listOf(Color(0xFFF2F2F7), Color(0xFFE5E5EA), Color(0xFFD1D1D6))
     ),
-    previewGradient = listOf(Color(0xFFF1BFA4), Color(0xFFE5A69E))
-)
-
-val AnimatedGlassTheme = NexoTheme(
-    id = "animated_glass",
-    name = "Animated Glass",
-    isGradient = false,
-    backgroundBrush = AnimatedGlassLightBrush,
-    cardColor = Color.White.copy(alpha = 0.50f),
-    cardBorderColor = Color.White.copy(alpha = 0.60f),
-    primaryColor = Color(0xFF8E52F5),
-    textColor = Color(0xFF281140),
-    secondaryTextColor = Color(0xFF5B457D),
-    searchBarColor = Color.White.copy(alpha = 0.40f),
-    playerBackground = Color.White.copy(alpha = 0.65f),
-    previewGradient = listOf(Color(0xFFD8B4F8), Color(0xFFA7ECE8))
-)
-
-val UniversalRainbowTheme = NexoTheme(
-    id = "universal_rainbow_glass",
-    name = "Universal Rainbow Glass",
-    isGradient = false,
-    backgroundBrush = UniversalRainbowLightBrush,
     cardColor = Color.White.copy(alpha = 0.45f),
-    cardBorderColor = Color.White.copy(alpha = 0.55f),
-    primaryColor = Color(0xFFFF5E7E),
-    textColor = Color(0xFF38151A),
-    secondaryTextColor = Color(0xFF75454C),
-    searchBarColor = Color.White.copy(alpha = 0.35f),
-    playerBackground = Color.White.copy(alpha = 0.60f),
-    previewGradient = listOf(Color(0xFFFFB7B2), Color(0xFFC7CEEA))
+    cardBorderColor = Color.White.copy(alpha = 0.65f),
+    primaryColor = Color(0xFF007AFF),
+    textColor = Color.Black,
+    secondaryTextColor = Color(0xFF3C3C43).copy(alpha = 0.6f),
+    searchBarColor = Color.White.copy(alpha = 0.40f),
+    playerBackground = Color.White.copy(alpha = 0.55f),
+    playerBrush = Brush.verticalGradient(
+        listOf(Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.45f))
+    ),
+    previewGradient = listOf(Color.White.copy(alpha = 0.7f), Color.White.copy(alpha = 0.3f))
 )
 
-val DarkTheme = NexoTheme(
-    id = "dark_theme",
-    name = "Dark",
-    isGradient = false,
-    backgroundBrush = DarkThemeLightBrush,
-    cardColor = Color(0xFF2C2C2E).copy(alpha = 0.65f),
-    cardBorderColor = Color.White.copy(alpha = 0.12f),
-    primaryColor = Color(0xFF0A84FF),
-    textColor = Color(0xFFF2F2F7),
-    secondaryTextColor = Color(0xFF8E8E93),
-    searchBarColor = Color(0xFF1C1C1E).copy(alpha = 0.50f),
-    playerBackground = Color(0xFF1C1C1E).copy(alpha = 0.75f),
-    previewGradient = listOf(Color(0xFF2C2C2E), Color(0xFF1C1C1E))
-)
-
-val BlackWhiteTheme = NexoTheme(
-    id = "black_and_white",
-    name = "Black & White",
-    isGradient = false,
-    backgroundBrush = BlackWhiteLightBrush,
-    cardColor = Color.White.copy(alpha = 0.70f),
-    cardBorderColor = Color.Black.copy(alpha = 0.15f),
-    primaryColor = Color(0xFF000000),
-    textColor = Color(0xFF000000),
-    secondaryTextColor = Color(0xFF636366),
-    searchBarColor = Color.Black.copy(alpha = 0.05f),
-    playerBackground = Color.White.copy(alpha = 0.85f),
-    previewGradient = listOf(Color(0xFFFFFFFF), Color(0xFFD1D1D6))
-)
-
-val GoldenBrownTheme = NexoTheme(
-    id = "golden_brown",
-    name = "Golden / Brown",
-    isGradient = false,
-    backgroundBrush = GoldenBrownLightBrush,
-    cardColor = Color(0xFFF7E7CE).copy(alpha = 0.60f),
-    cardBorderColor = Color(0xFFB8860B).copy(alpha = 0.25f),
-    primaryColor = Color(0xFFD2691E),
-    textColor = Color(0xFF3E2723),
-    secondaryTextColor = Color(0xFF795548),
-    searchBarColor = Color(0xFFFFF8E1).copy(alpha = 0.50f),
-    playerBackground = Color(0xFFFFF3E0).copy(alpha = 0.70f),
-    previewGradient = listOf(Color(0xFFF7E7CE), Color(0xFFD2B48C))
-)
-
-val MidnightBlueTheme = NexoTheme(
-    id = "midnight_blue",
-    name = "Midnight Blue",
-    isGradient = false,
-    backgroundBrush = MidnightBlueLightBrush,
-    cardColor = Color(0xFFE1F5FE).copy(alpha = 0.55f),
-    cardBorderColor = Color(0xFF0288D1).copy(alpha = 0.20f),
-    primaryColor = Color(0xFF0288D1),
-    textColor = Color(0xFF01579B),
-    secondaryTextColor = Color(0xFF0288D1),
-    searchBarColor = Color(0xFFE3F2FD).copy(alpha = 0.50f),
-    playerBackground = Color(0xFFE1F5FE).copy(alpha = 0.70f),
-    previewGradient = listOf(Color(0xFFE1F5FE), Color(0xFFB3E5FC))
-)
-
-val AllAppThemes = listOf(
-    FrostedGlassTheme,
-    IOSVisionTheme,
-    AnimatedGlassTheme,
-    UniversalRainbowTheme,
-    DarkTheme,
-    BlackWhiteTheme,
-    GoldenBrownTheme,
-    MidnightBlueTheme,
-    RoseBlossomTheme,
-    SunsetHorizonTheme,
-    MidnightAuroraTheme
-)
+val AllAppThemes = listOf(FrostedGlassTheme, IOSVisionTheme, RoseBlossomTheme, SunsetHorizonTheme, MidnightAuroraTheme)
 
 fun getAppTheme(id: String = "frosted_glass"): NexoTheme {
     return when (id) {
+        "ios_vision" -> IOSVisionTheme
         "rose_blossom" -> RoseBlossomTheme
         "sunset_horizon" -> SunsetHorizonTheme
         "midnight_aurora" -> MidnightAuroraTheme
-        "ios_vision_glass" -> IOSVisionTheme
-        "animated_glass" -> AnimatedGlassTheme
-        "universal_rainbow_glass" -> UniversalRainbowTheme
-        "dark_theme" -> DarkTheme
-        "black_and_white" -> BlackWhiteTheme
-        "golden_brown" -> GoldenBrownTheme
-        "midnight_blue" -> MidnightBlueTheme
         else -> FrostedGlassTheme
     }
 }
@@ -656,7 +444,7 @@ fun NexoSlider(
         thumb = {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
+                    .size(11.dp)
                     .background(thumbColor, CircleShape)
             )
         }
@@ -688,14 +476,14 @@ fun NexoRangeSlider(
         startThumb = {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
+                    .size(11.dp)
                     .background(thumbColor, CircleShape)
             )
         },
         endThumb = {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
+                    .size(11.dp)
                     .background(thumbColor, CircleShape)
             )
         }
@@ -1069,12 +857,6 @@ class MusicService : Service() {
                     when (action) {
                         "SHUFFLE" -> AudioController.toggleRepeat()
                         "FAVORITE" -> AudioController.toggleCurrentFavorite()
-                        "STOP" -> {
-                            if (!AudioController.isPlaying.value) {
-                                val stopIntent = Intent(this@MusicService, MusicService::class.java).apply { this.action = "STOP" }
-                                startService(stopIntent)
-                            }
-                        }
                     }
                 }
             })
@@ -1118,19 +900,6 @@ class MusicService : Service() {
 
             mediaSession?.isActive = true
 
-            val repeatIcon = when (AudioController.repeatMode.value) {
-                RepeatMode.ONE -> R.drawable.ic_notif_repeat_one
-                RepeatMode.ALL -> R.drawable.ic_notif_repeat
-                RepeatMode.SHUFFLE -> R.drawable.ic_notif_shuffle
-            }
-            val repeatTitle = when (AudioController.repeatMode.value) {
-                RepeatMode.ONE -> "Repeat One"
-                RepeatMode.ALL -> "Repeat All"
-                RepeatMode.SHUFFLE -> "Shuffle"
-            }
-            val playPauseIcon = if (AudioController.isPlaying.value) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
-            val playPauseTitle = if (AudioController.isPlaying.value) "Pause" else "Play"
-
             // Update MediaSession Metadata for modern notification system control bars (Android 11, 12, 13, 14, 15)
             val metadataBuilder = MediaMetadataCompat.Builder()
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE, song.title)
@@ -1150,7 +919,7 @@ class MusicService : Service() {
 
             // Update active playback status so wavy seeker bar and scrubbing work smoothly
             val state = if (AudioController.isPlaying.value) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
-            val playbackStateBuilder = PlaybackStateCompat.Builder()
+            val playbackState = PlaybackStateCompat.Builder()
                 .setActions(
                     PlaybackStateCompat.ACTION_PLAY or
                     PlaybackStateCompat.ACTION_PAUSE or
@@ -1162,27 +931,8 @@ class MusicService : Service() {
                     PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE
                 )
                 .setState(state, AudioController.currentPosition.value.toLong(), 1.0f)
-
-            // Register custom actions for modern system media UI
-            playbackStateBuilder.addCustomAction(
-                PlaybackStateCompat.CustomAction.Builder(
-                    "SHUFFLE",
-                    repeatTitle,
-                    repeatIcon
-                ).build()
-            )
-
-            if (!AudioController.isPlaying.value) {
-                playbackStateBuilder.addCustomAction(
-                    PlaybackStateCompat.CustomAction.Builder(
-                        "STOP",
-                        "Close",
-                        R.drawable.ic_notif_close
-                    ).build()
-                )
-            }
-
-            mediaSession?.setPlaybackState(playbackStateBuilder.build())
+                .build()
+            mediaSession?.setPlaybackState(playbackState)
 
             // Dynamic Pending Intent to open/tap notification to open app
             val clickIntent = Intent(this@MusicService, MainActivity::class.java).apply {
@@ -1201,6 +951,19 @@ class MusicService : Service() {
             val playIntent = PendingIntent.getBroadcast(this@MusicService, 1, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("PLAY_PAUSE"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val nextIntent = PendingIntent.getBroadcast(this@MusicService, 2, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("NEXT"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val closeIntent = PendingIntent.getBroadcast(this@MusicService, 12, Intent(this@MusicService, MusicActionReceiver::class.java).setAction("STOP"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+            val repeatIcon = when (AudioController.repeatMode.value) {
+                RepeatMode.ONE -> R.drawable.ic_notif_repeat_one
+                RepeatMode.ALL -> R.drawable.ic_notif_repeat
+                RepeatMode.SHUFFLE -> R.drawable.ic_notif_shuffle
+            }
+            val repeatTitle = when (AudioController.repeatMode.value) {
+                RepeatMode.ONE -> "Repeat One"
+                RepeatMode.ALL -> "Repeat All"
+                RepeatMode.SHUFFLE -> "Shuffle"
+            }
+            val playPauseIcon = if (AudioController.isPlaying.value) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
+            val playPauseTitle = if (AudioController.isPlaying.value) "Pause" else "Play"
 
             val notif = NotificationCompat.Builder(this@MusicService, "NEXO_MUSIC")
                 .setContentTitle(song.title)
@@ -1227,8 +990,6 @@ class MusicService : Service() {
             if (AudioController.isPlaying.value) {
                 startForeground(1, notif)
             } else {
-                // Ensure we promote to foreground to satisfy OS startForegroundService requirement, then safely detach
-                startForeground(1, notif)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     stopForeground(STOP_FOREGROUND_DETACH)
                 } else {
@@ -1360,7 +1121,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val theme = getAppTheme(themeId)
         primaryColor = theme.primaryColor
         savePrefs()
-        triggerThemeToast("Frosted Glass Theme Applied!")
+        triggerThemeToast("${theme.name} Theme Applied!")
     }
 
     fun resetTheme() {
@@ -1368,7 +1129,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         isDarkMode = false
         primaryColor = Color(0xFF007AFF)
         savePrefs()
-        triggerThemeToast("Frosted Glass Theme Applied!")
+        triggerThemeToast("Default Theme Applied!")
     }
 
     fun savePrefs() {
@@ -1498,7 +1259,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val hasSynced = prefs.getBoolean("has_done_first_sync", false)
         if (!hasSynced) {
             autoSync(context)
-            prefs.edit().putBoolean("has_done_first_sync", true).commit()
+            prefs.edit().putBoolean("has_done_first_sync", true).apply()
         }
     }
 
@@ -1654,35 +1415,35 @@ fun GlassGroupCard(
     val actualThemeId = if (themeId != "frosted_glass") themeId else (if (isRoseTheme) "rose_blossom" else "frosted_glass")
     val cardBg = if (isDark) {
         when (actualThemeId) {
+            "ios_vision" -> Color(0xFF1C1C1E).copy(alpha = 0.50f)
             "rose_blossom" -> Color(0xFF2E1A1E).copy(alpha = 0.85f)
             "sunset_horizon" -> Color(0xFF2C151B).copy(alpha = 0.85f)
             "midnight_aurora" -> Color(0xFF0C2428).copy(alpha = 0.85f)
-            "ios_vision_glass" -> Color(0xFF2D1E1B).copy(alpha = 0.55f)
             else -> Color(0xFF1C1E26).copy(alpha = 0.88f)
         }
     } else {
         when (actualThemeId) {
+            "ios_vision" -> Color.White.copy(alpha = 0.45f)
             "rose_blossom" -> Color(0xFFFFF0F2).copy(alpha = 0.85f)
             "sunset_horizon" -> Color(0xFFFFF1EB).copy(alpha = 0.85f)
             "midnight_aurora" -> Color(0xFFE0F7FA).copy(alpha = 0.85f)
-            "ios_vision_glass" -> Color(0xFFFFF0EC).copy(alpha = 0.55f)
             else -> Color.White.copy(alpha = 0.90f)
         }
     }
     val cardBorder = if (isDark) {
         when (actualThemeId) {
+            "ios_vision" -> Color.White.copy(alpha = 0.25f)
             "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.20f)
             "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.20f)
             "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.20f)
-            "ios_vision_glass" -> Color(0xFFFF7E67).copy(alpha = 0.30f)
             else -> Color.White.copy(alpha = 0.12f)
         }
     } else {
         when (actualThemeId) {
+            "ios_vision" -> Color.White.copy(alpha = 0.65f)
             "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.15f)
             "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.15f)
             "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.15f)
-            "ios_vision_glass" -> Color.White.copy(alpha = 0.70f)
             else -> Color.White.copy(alpha = 0.95f)
         }
     }
@@ -1860,13 +1621,17 @@ fun NexoDialog(
     val theme = getAppTheme(currentThemeId)
     val dialogBg = if (isDark) {
         when (currentThemeId) {
+            "ios_vision" -> Color(0xFF1C1C1E).copy(alpha = 0.70f)
             "rose_blossom" -> Color(0xFF2E151A).copy(alpha = 0.96f)
             "sunset_horizon" -> Color(0xFF231123).copy(alpha = 0.96f)
             "midnight_aurora" -> Color(0xFF071B1E).copy(alpha = 0.96f)
             else -> Color(0xFF1E2028).copy(alpha = 0.96f)
         }
     } else {
-        theme.cardColor.copy(alpha = 0.95f)
+        when (currentThemeId) {
+            "ios_vision" -> Color.White.copy(alpha = 0.70f)
+            else -> theme.cardColor.copy(alpha = 0.95f)
+        }
     }
     val dialogBorderColor = if (isDark) {
         theme.primaryColor.copy(alpha = 0.20f)
@@ -1964,6 +1729,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
     val bgColor = if (theme.isGradient) Color.Transparent else {
         if (viewModel.isDarkMode) {
             when (currentThemeId) {
+                "ios_vision" -> Color(0xFF1C1C1E)
                 "rose_blossom" -> Color(0xFF1E0A0D)
                 "sunset_horizon" -> Color(0xFF1E0B11)
                 "midnight_aurora" -> Color(0xFF041217)
@@ -1971,6 +1737,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
             }
         } else {
             when (currentThemeId) {
+                "ios_vision" -> Color.White
                 "rose_blossom" -> Color(0xFFFFF0F2)
                 "sunset_horizon" -> Color(0xFFFFF1EB)
                 "midnight_aurora" -> Color(0xFFE0F7FA)
@@ -1980,6 +1747,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
     }
     val surfaceColor = if (viewModel.isDarkMode) {
         when (currentThemeId) {
+            "ios_vision" -> Color(0xFF1C1C1E).copy(alpha = 0.50f)
             "rose_blossom" -> Color(0xFF2E1A1E).copy(alpha = 0.85f)
             "sunset_horizon" -> Color(0xFF2C151B).copy(alpha = 0.85f)
             "midnight_aurora" -> Color(0xFF0C2428).copy(alpha = 0.85f)
@@ -1987,6 +1755,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
         }
     } else {
         when (currentThemeId) {
+            "ios_vision" -> Color.White.copy(alpha = 0.45f)
             "rose_blossom" -> Color(0xFFFFF0F2).copy(alpha = 0.85f)
             "sunset_horizon" -> Color(0xFFFFF1EB).copy(alpha = 0.85f)
             "midnight_aurora" -> Color(0xFFE0F7FA).copy(alpha = 0.85f)
@@ -1995,6 +1764,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
     }
     val textColor = if (viewModel.isDarkMode) {
         when (currentThemeId) {
+            "ios_vision" -> Color.White
             "rose_blossom" -> Color(0xFFFFD1D8)
             "sunset_horizon" -> Color(0xFFFFE0D9)
             "midnight_aurora" -> Color(0xFFE0FCFF)
@@ -2011,10 +1781,6 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
 
     var showGlobalSettings by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
-    var showTopMenu by remember { mutableStateOf(false) }
-    var showGlobalColorPicker by remember { mutableStateOf(false) }
-    var showGlobalSleepTimer by remember { mutableStateOf(false) }
-    var showTopThemeSelector by remember { mutableStateOf(false) }
 
     val isPlaying by AudioController.isPlaying.collectAsState()
 
@@ -2022,13 +1788,6 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
         "rose_blossom" -> if (viewModel.isDarkMode) RoseBlossomDarkBrush else RoseBlossomLightBrush
         "sunset_horizon" -> if (viewModel.isDarkMode) SunsetHorizonDarkBrush else SunsetHorizonLightBrush
         "midnight_aurora" -> if (viewModel.isDarkMode) MidnightAuroraDarkBrush else MidnightAuroraLightBrush
-        "ios_vision_glass" -> if (viewModel.isDarkMode) IOSVisionDarkBrush else IOSVisionLightBrush
-        "animated_glass" -> if (viewModel.isDarkMode) AnimatedGlassDarkBrush else AnimatedGlassLightBrush
-        "universal_rainbow_glass" -> if (viewModel.isDarkMode) UniversalRainbowDarkBrush else UniversalRainbowLightBrush
-        "dark_theme" -> if (viewModel.isDarkMode) DarkThemeDarkBrush else DarkThemeLightBrush
-        "black_and_white" -> if (viewModel.isDarkMode) BlackWhiteDarkBrush else BlackWhiteLightBrush
-        "golden_brown" -> if (viewModel.isDarkMode) GoldenBrownDarkBrush else GoldenBrownLightBrush
-        "midnight_blue" -> if (viewModel.isDarkMode) MidnightBlueDarkBrush else MidnightBlueLightBrush
         else -> if (viewModel.isDarkMode) FrostedGlassDarkBrush else FrostedGlassLightBrush
     }
     Box(
@@ -2290,8 +2049,8 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                                             spotColor = if (viewModel.isDarkMode) Color.Black else Color(0x30000000)
                                         ),
                                     shape = RoundedCornerShape(26.dp),
-                                    color = theme.cardColor,
-                                    border = BorderStroke(1.dp, theme.cardBorderColor)
+                                    color = if (viewModel.isDarkMode) Color(0xFF1B1D28).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f),
+                                    border = BorderStroke(1.dp, if (viewModel.isDarkMode) Color.White.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.95f))
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -2384,7 +2143,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                                         Spacer(modifier = Modifier.width(8.dp))
 
                                         GlassCircleButton(
-                                            icon = Icons.Default.MoreVert,
+                                            icon = Icons.Default.Settings,
                                             contentDescription = "Settings",
                                             onClick = { showGlobalSettings = true },
                                             tint = textColor,
@@ -2405,8 +2164,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                                         viewModel.setTab(index)
                                     },
                                     primaryColor = viewModel.primaryColor,
-                                    isDarkMode = viewModel.isDarkMode,
-                                    theme = theme
+                                    isDarkMode = viewModel.isDarkMode
                                 )
 
                                 HorizontalPager(
@@ -2440,346 +2198,6 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                     surfaceColor = surfaceColor,
                     textColor = textColor,
                     onClose = { showEqualizer = false }
-                )
-            }
-        }
-
-        // Custom iOS Vision Floating Dropdown Menu (Screenshot 3)
-        if (showTopMenu) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(999f)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { showTopMenu = false }
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 66.dp, end = 24.dp)
-                        .width(220.dp)
-                        .shadow(
-                            elevation = 12.dp,
-                            shape = RoundedCornerShape(20.dp),
-                            ambientColor = Color.Black.copy(alpha = 0.2f),
-                            spotColor = Color.Black.copy(alpha = 0.3f)
-                        ),
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (viewModel.isDarkMode) Color(0xFF1E2130).copy(alpha = 0.95f) else Color.White.copy(alpha = 0.95f),
-                    border = BorderStroke(1.2.dp, if (viewModel.isDarkMode) Color.White.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.85f))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp)
-                    ) {
-                        // Option 1: Change App Color
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showTopMenu = false
-                                    showGlobalColorPicker = true
-                                }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .clip(CircleShape)
-                                    .background(viewModel.primaryColor)
-                                    .border(1.5.dp, Color.White, CircleShape)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                "Change App Color",
-                                color = textColor,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-
-                        HorizontalDivider(color = if (viewModel.isDarkMode) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E5EA).copy(alpha = 0.7f), thickness = 0.8.dp)
-
-                        // Option 2: Dark Mode
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.DarkMode,
-                                    contentDescription = null,
-                                    tint = if (viewModel.isDarkMode) viewModel.primaryColor else Color.Gray,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    "Dark Mode",
-                                    color = textColor,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                            Switch(
-                                checked = viewModel.isDarkMode,
-                                onCheckedChange = {
-                                    viewModel.isDarkMode = it
-                                    viewModel.savePrefs()
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = viewModel.primaryColor,
-                                    uncheckedThumbColor = Color.Gray,
-                                    uncheckedTrackColor = Color.LightGray.copy(alpha = 0.5f)
-                                ),
-                                modifier = Modifier.scale(0.75f)
-                            )
-                        }
-
-                        HorizontalDivider(color = if (viewModel.isDarkMode) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E5EA).copy(alpha = 0.7f), thickness = 0.8.dp)
-
-                        // Option 3: Sleep Timer
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showTopMenu = false
-                                    showGlobalSleepTimer = true
-                                }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AccessTime,
-                                contentDescription = null,
-                                tint = if (viewModel.sleepTimerLeft > 0) viewModel.primaryColor else Color.Gray,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                "Sleep Timer",
-                                color = textColor,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            if (viewModel.sleepTimerLeft > 0) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    "${viewModel.sleepTimerLeft}m",
-                                    color = viewModel.primaryColor,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        HorizontalDivider(color = if (viewModel.isDarkMode) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E5EA).copy(alpha = 0.7f), thickness = 0.8.dp)
-
-                        // Option 4: More Themes >
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showTopMenu = false
-                                    showTopThemeSelector = true
-                                }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Palette,
-                                contentDescription = null,
-                                tint = Color.Gray,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                "More Themes >",
-                                color = textColor,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Global Accent Color Picker Dialog
-        if (showGlobalColorPicker) {
-            NexoDialog(viewModel, onDismiss = { showGlobalColorPicker = false }) {
-                Text("Select Accent Color", color = if (viewModel.isDarkMode) Color.White else Color(0xFF1C1C1E), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Spacer(modifier = Modifier.height(6.dp))
-                Text("Personalize highlights and buttons", color = if (viewModel.isDarkMode) Color(0xFF989AA6) else Color(0xFF8E8E93), fontSize = 13.sp)
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ThemeColors.forEach { color ->
-                        val isSelected = viewModel.primaryColor == color
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(color)
-                                .then(
-                                    if (isSelected) Modifier.border(2.5.dp, Color.White, CircleShape)
-                                    else Modifier
-                                )
-                                .clickable {
-                                    viewModel.primaryColor = color
-                                    viewModel.savePrefs()
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (isSelected) {
-                                Icon(Icons.Default.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(20.dp))
-                GlassPillButton(
-                    text = "Done",
-                    onClick = { showGlobalColorPicker = false },
-                    glassColor = viewModel.primaryColor,
-                    borderColor = Color.White.copy(alpha = 0.5f),
-                    modifier = Modifier.fillMaxWidth(0.5f)
-                )
-            }
-        }
-
-        // Global Sleep Timer Dialog
-        if (showGlobalSleepTimer) {
-            NexoDialog(viewModel, onDismiss = { showGlobalSleepTimer = false }) {
-                Text("Sleep Timer", color = if (viewModel.isDarkMode) Color.White else Color(0xFF1C1C1E), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    if (viewModel.sleepTimerLeft > 0) "Timer Active: ${viewModel.sleepTimerLeft} minutes left"
-                    else "Stop audio playback automatically",
-                    color = if (viewModel.isDarkMode) Color(0xFF989AA6) else Color(0xFF8E8E93),
-                    fontSize = 13.sp
-                )
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    listOf(5, 15, 30, 60).forEach { mins ->
-                        GlassPillButton(
-                            text = "${mins}m",
-                            onClick = {
-                                viewModel.startSleepTimer(mins)
-                                showGlobalSleepTimer = false
-                            },
-                            glassColor = if (viewModel.isDarkMode) Color(0xFF2B2E3C) else Color(0xFFE8EAF0),
-                            textColor = if (viewModel.isDarkMode) Color.White else Color(0xFF1C1C1E)
-                        )
-                    }
-                }
-                if (viewModel.sleepTimerLeft > 0) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    GlassPillButton(
-                        text = "Turn Off Timer",
-                        onClick = {
-                            viewModel.startSleepTimer(0)
-                            showGlobalSleepTimer = false
-                        },
-                        glassColor = Color(0xFFFF3B30).copy(alpha = 0.15f),
-                        textColor = Color(0xFFFF3B30),
-                        borderColor = Color.Transparent,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-                GlassPillButton(
-                    text = "Cancel",
-                    onClick = { showGlobalSleepTimer = false },
-                    glassColor = if (viewModel.isDarkMode) Color(0xFF2B2E3C) else Color(0xFFE8EAF0),
-                    textColor = if (viewModel.isDarkMode) Color.White else Color(0xFF1C1C1E),
-                    borderColor = Color.Transparent,
-                    modifier = Modifier.fillMaxWidth(0.5f)
-                )
-            }
-        }
-
-        // Global Custom More Themes Pop-up (Screenshot 2)
-        if (showTopThemeSelector) {
-            val themeOptions = listOf(
-                Triple("frosted_glass", "Reset to Default Theme", "🔄"),
-                Triple("ios_vision_glass", "IOS VISSION", "📱"),
-                Triple("animated_glass", "Animated Glass", "🪟"),
-                Triple("universal_rainbow_glass", "Universal Rainbow Glass", "🌈"),
-                Triple("dark_theme", "Dark", "🖤"),
-                Triple("black_and_white", "Black & White", "🐼"),
-                Triple("golden_brown", "Golden / Brown", "👑"),
-                Triple("midnight_blue", "Midnight Blue", "🌌")
-            )
-            NexoDialog(viewModel, onDismiss = { showTopThemeSelector = false }) {
-                Text(
-                    "More Themes",
-                    color = if (viewModel.isDarkMode) Color.White else Color(0xFF1C1C1E),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
-                LazyColumn(modifier = Modifier.heightIn(max = 280.dp).fillMaxWidth()) {
-                    items(themeOptions) { (id, name, emoji) ->
-                        val isSelected = viewModel.currentThemeId == id
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isSelected) viewModel.primaryColor.copy(alpha = 0.15f) else Color.Transparent)
-                                .clickable {
-                                    viewModel.selectTheme(id)
-                                    showTopThemeSelector = false
-                                }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(emoji, fontSize = 18.sp)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    name,
-                                    color = if (viewModel.isDarkMode) Color.White else Color(0xFF1C1C1E),
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 15.sp
-                                )
-                            }
-                            if (isSelected) {
-                                Icon(
-                                    Icons.Default.Check,
-                                    contentDescription = "Selected",
-                                    tint = viewModel.primaryColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                    }
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-                GlassPillButton(
-                    text = "Close",
-                    onClick = { showTopThemeSelector = false },
-                    glassColor = if (viewModel.isDarkMode) Color(0xFF2B2E3C) else Color(0xFFE8EAF0),
-                    textColor = if (viewModel.isDarkMode) Color.White else Color(0xFF1C1C1E),
-                    borderColor = Color.Transparent,
-                    modifier = Modifier.fillMaxWidth(0.5f)
                 )
             }
         }
@@ -2931,7 +2349,7 @@ fun FullScreenSettings(
                 fontSize = 15.sp
             )
             Spacer(modifier = Modifier.height(14.dp))
-            NexoSlider(
+            Slider(
                 value = playbackSpeed,
                 onValueChange = { AudioController.setSpeed(it); viewModel.savePrefs() },
                 valueRange = 0.5f..2.0f,
@@ -2939,8 +2357,7 @@ fun FullScreenSettings(
                     thumbColor = viewModel.primaryColor,
                     activeTrackColor = viewModel.primaryColor
                 ),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                thumbColor = viewModel.primaryColor
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
             )
             Spacer(modifier = Modifier.height(14.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -2973,7 +2390,7 @@ fun FullScreenSettings(
                 fontSize = 14.sp
             )
             Spacer(modifier = Modifier.height(14.dp))
-            NexoSlider(
+            Slider(
                 value = viewModel.volumeStep,
                 onValueChange = { viewModel.volumeStep = it; viewModel.savePrefs() },
                 valueRange = 0.01f..0.2f,
@@ -2981,8 +2398,7 @@ fun FullScreenSettings(
                     thumbColor = viewModel.primaryColor,
                     activeTrackColor = viewModel.primaryColor
                 ),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                thumbColor = viewModel.primaryColor
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
             )
             Spacer(modifier = Modifier.height(16.dp))
             GlassPillButton(
@@ -4194,6 +3610,7 @@ private fun SongItemRow(
     } else {
         if (isDark) {
             when (themeId) {
+                "ios_vision" -> Color(0xFF1C1C1E).copy(alpha = 0.40f)
                 "rose_blossom" -> Color(0xFF2E151A).copy(alpha = 0.80f)
                 "sunset_horizon" -> Color(0xFF2C151B).copy(alpha = 0.80f)
                 "midnight_aurora" -> Color(0xFF0C2428).copy(alpha = 0.80f)
@@ -4201,6 +3618,7 @@ private fun SongItemRow(
             }
         } else {
             when (themeId) {
+                "ios_vision" -> Color.White.copy(alpha = 0.45f)
                 "rose_blossom" -> Color(0xFFFFF0F2).copy(alpha = 0.85f)
                 "sunset_horizon" -> Color(0xFFFFF1EB).copy(alpha = 0.85f)
                 "midnight_aurora" -> Color(0xFFE0F7FA).copy(alpha = 0.85f)
@@ -4213,6 +3631,7 @@ private fun SongItemRow(
     } else {
         if (isDark) {
             when (themeId) {
+                "ios_vision" -> Color.White.copy(alpha = 0.20f)
                 "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.20f)
                 "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.20f)
                 "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.20f)
@@ -4220,6 +3639,7 @@ private fun SongItemRow(
             }
         } else {
             when (themeId) {
+                "ios_vision" -> Color.White.copy(alpha = 0.60f)
                 "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.15f)
                 "sunset_horizon" -> Color(0xFFFF5E62).copy(alpha = 0.15f)
                 "midnight_aurora" -> Color(0xFF00B4D8).copy(alpha = 0.15f)
@@ -4380,12 +3800,11 @@ fun FullScreenPlayer(
         NexoDialog(viewModel, onDismiss = { showVolumeSettings = false }) {
             Text("Volume Step Setting", color = dialogTextColor, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Spacer(modifier = Modifier.height(16.dp))
-            NexoSlider(
+            Slider(
                 value = viewModel.volumeStep,
                 onValueChange = { viewModel.volumeStep = it; viewModel.savePrefs() },
                 valueRange = 0.01f..0.2f,
-                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White),
-                thumbColor = Color.White
+                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White)
             )
             Text("Step: ${(viewModel.volumeStep * 100).toInt()}%", color = dialogTextColor)
             Spacer(modifier = Modifier.height(16.dp))
@@ -4402,15 +3821,14 @@ fun FullScreenPlayer(
         NexoDialog(viewModel, onDismiss = { showTrimSettings = false }) {
             Text("Trim Song (Select Part to Keep)", color = dialogTextColor, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Spacer(modifier = Modifier.height(16.dp))
-            NexoRangeSlider(
+            RangeSlider(
                 value = trimStart..trimEnd,
                 onValueChange = { range ->
                     trimStart = range.start
                     trimEnd = range.endInclusive
                 },
                 valueRange = 0f..max(1f, duration.toFloat()),
-                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White),
-                thumbColor = Color.White
+                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White)
             )
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text(formatTime(trimStart.toInt()), color = dialogTextColor)
@@ -4431,12 +3849,11 @@ fun FullScreenPlayer(
         NexoDialog(viewModel, onDismiss = { showSpeedSettings = false }) {
             Text("Playback Speed", color = dialogTextColor, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Spacer(modifier = Modifier.height(16.dp))
-            NexoSlider(
+            Slider(
                 value = playbackSpeed,
                 onValueChange = { AudioController.setSpeed(it); viewModel.savePrefs() },
                 valueRange = 0.5f..2.0f,
-                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White),
-                thumbColor = Color.White
+                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White)
             )
             Text("Speed: ${String.format("%.1fx", playbackSpeed)}", color = dialogTextColor)
             Spacer(modifier = Modifier.height(16.dp))
@@ -4658,7 +4075,7 @@ fun FullScreenPlayer(
 
             // 4. Progress Seek Bar & Timers
             Column(modifier = Modifier.fillMaxWidth()) {
-                NexoSlider(
+                Slider(
                     value = currentPosition.toFloat(),
                     onValueChange = { AudioController.seekTo(it.toInt()) },
                     valueRange = 0f..max(1f, duration.toFloat()),
@@ -4667,8 +4084,7 @@ fun FullScreenPlayer(
                         thumbColor = Color.White,
                         activeTrackColor = Color.White,
                         inactiveTrackColor = Color.White.copy(alpha = 0.35f)
-                    ),
-                    thumbColor = Color.White
+                    )
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -4819,7 +4235,7 @@ fun FullScreenPlayer(
                         }
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    NexoSlider(
+                    Slider(
                         value = volume,
                         onValueChange = { AudioController.updateVolume(it); viewModel.savePrefs() },
                         modifier = Modifier.weight(1f),
@@ -4827,8 +4243,7 @@ fun FullScreenPlayer(
                             thumbColor = Color.White,
                             activeTrackColor = Color.White,
                             inactiveTrackColor = Color.White.copy(alpha = 0.35f)
-                        ),
-                        thumbColor = Color.White
+                        )
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Icon(
@@ -4885,15 +4300,14 @@ fun BottomPlayer(
         NexoDialog(viewModel, onDismiss = { showVolumeSettings = false }) {
             Text("Volume Step Setting", color = dialogTextColor, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Spacer(modifier = Modifier.height(16.dp))
-            NexoSlider(
+            Slider(
                 value = viewModel.volumeStep,
                 onValueChange = { viewModel.volumeStep = it; viewModel.savePrefs() },
                 valueRange = 0.01f..0.2f,
                 colors = SliderDefaults.colors(
                     thumbColor = if (theme.isGradient) Color.White else viewModel.primaryColor,
                     activeTrackColor = if (theme.isGradient) Color.White else viewModel.primaryColor
-                ),
-                thumbColor = if (theme.isGradient) Color.White else viewModel.primaryColor
+                )
             )
             Text("Step: ${(viewModel.volumeStep * 100).toInt()}%", color = dialogTextColor)
             Spacer(modifier = Modifier.height(16.dp))
@@ -4907,15 +4321,14 @@ fun BottomPlayer(
         NexoDialog(viewModel, onDismiss = { showSpeedSettings = false }) {
             Text("Playback Speed", color = dialogTextColor, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Spacer(modifier = Modifier.height(16.dp))
-            NexoSlider(
+            Slider(
                 value = playbackSpeed,
                 onValueChange = { AudioController.setSpeed(it); viewModel.savePrefs() },
                 valueRange = 0.5f..2.0f,
                 colors = SliderDefaults.colors(
                     thumbColor = if (theme.isGradient) Color.White else viewModel.primaryColor,
                     activeTrackColor = if (theme.isGradient) Color.White else viewModel.primaryColor
-                ),
-                thumbColor = if (theme.isGradient) Color.White else viewModel.primaryColor
+                )
             )
             Text("Speed: ${String.format("%.1fx", playbackSpeed)}", color = dialogTextColor)
             Spacer(modifier = Modifier.height(16.dp))
@@ -4931,8 +4344,28 @@ fun BottomPlayer(
         // FLOW BAAR: Elevated with prominent shadow, background extends completely to bottom
         val isDark = viewModel.isDarkMode
         val themeId = viewModel.currentThemeId
-        val playerBg = theme.cardColor
-        val playerBorder = theme.cardBorderColor
+        val playerBg = if (isDark) {
+            when (themeId) {
+                "ios_vision" -> Color(0xFF1C1C1E).copy(alpha = 0.60f)
+                "rose_blossom" -> Color(0xFF2E151A)
+                "sunset_horizon" -> Color(0xFF231123)
+                "midnight_aurora" -> Color(0xFF071B1E)
+                else -> Color(0xFF1B1D27)
+            }
+        } else {
+            when (themeId) {
+                "ios_vision" -> Color.White.copy(alpha = 0.50f)
+                "rose_blossom" -> Color(0xFFFFF2F4)
+                "sunset_horizon" -> Color(0xFFFFF1EE)
+                "midnight_aurora" -> Color(0xFFE6F9FC)
+                else -> Color.White
+            }
+        }
+        val playerBorder = if (isDark) {
+            theme.primaryColor.copy(alpha = 0.20f)
+        } else {
+            theme.primaryColor.copy(alpha = 0.15f)
+        }
 
         Surface(
             modifier = Modifier
@@ -4969,7 +4402,7 @@ fun BottomPlayer(
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        NexoSlider(
+                        Slider(
                             value = currentPosition.toFloat(),
                             onValueChange = { AudioController.seekTo(it.toInt()) },
                             valueRange = 0f..max(1f, duration.toFloat()),
@@ -4978,8 +4411,7 @@ fun BottomPlayer(
                                 thumbColor = viewModel.primaryColor,
                                 activeTrackColor = viewModel.primaryColor,
                                 inactiveTrackColor = if (isDark) Color.White.copy(alpha = 0.25f) else Color(0xFFD1D5DB)
-                            ),
-                            thumbColor = viewModel.primaryColor
+                            )
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -4991,11 +4423,91 @@ fun BottomPlayer(
                     }
 
                     // Playback Buttons with shadows and high contrast
-                    Box(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // Play/Pause button in absolute visual center of parent Box
+                        // Symmetrical Left section (Width 84.dp) to guarantee centered Play/Pause
+                        Box(
+                            modifier = Modifier.width(84.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            // One, Shuffle, All Repeat Mode Button with polished UI and drop shadow
+                            val (modeIcon, modeLabel) = when (repeatMode) {
+                                RepeatMode.ALL -> Pair(Icons.Default.Repeat, "All")
+                                RepeatMode.ONE -> Pair(Icons.Default.RepeatOne, "One")
+                                RepeatMode.SHUFFLE -> Pair(Icons.Default.Shuffle, "Shuffle")
+                            }
+                            val isModeActive = repeatMode != RepeatMode.ALL
+                            val modeTintColor = if (isModeActive) {
+                                viewModel.primaryColor
+                            } else {
+                                if (isDark) Color.White else Color(0xFF1C1C1E)
+                            }
+                            val modeBgColor = if (isModeActive) {
+                                viewModel.primaryColor.copy(alpha = if (isDark) 0.22f else 0.14f)
+                            } else {
+                                if (isDark) Color(0xFF262938).copy(alpha = 0.90f) else Color(0xFFF3F4F8)
+                            }
+                            val modeBorderColor = if (isModeActive) {
+                                viewModel.primaryColor.copy(alpha = 0.80f)
+                            } else {
+                                if (isDark) Color.White.copy(alpha = 0.18f) else Color(0xFFD6D8E1)
+                            }
+
+                            Surface(
+                                onClick = { AudioController.toggleRepeat(); viewModel.savePrefs() },
+                                shape = RoundedCornerShape(16.dp),
+                                color = modeBgColor,
+                                border = BorderStroke(1.2.dp, modeBorderColor),
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .widthIn(min = 76.dp)
+                                    .shadow(
+                                        elevation = 4.dp,
+                                        shape = RoundedCornerShape(16.dp),
+                                        ambientColor = if (isDark) Color.Black else Color(0x30000000),
+                                        spotColor = if (isDark) Color.Black else Color(0x40000000)
+                                    )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .padding(horizontal = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = modeIcon,
+                                        contentDescription = "Repeat Mode: $modeLabel",
+                                        tint = modeTintColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = modeLabel,
+                                        color = modeTintColor,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { AudioController.playPrevious() },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.SkipPrevious,
+                                contentDescription = "Previous",
+                                tint = if (isDark) Color.White else Color(0xFF1C1C1E),
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+
+                        // Symmetrical Play/Pause button in absolute visual center
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
@@ -5019,122 +4531,33 @@ fun BottomPlayer(
                             )
                         }
 
-                        // Side control buttons perfectly distributed around it
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        IconButton(
+                            onClick = { AudioController.playNext() },
+                            modifier = Modifier.size(40.dp)
                         ) {
-                            // Symmetrical Left section (Width 84.dp) to guarantee centered Play/Pause
-                            Box(
-                                modifier = Modifier.width(84.dp),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                // One, Shuffle, All Repeat Mode Button with polished UI and drop shadow
-                                val (modeIcon, modeLabel) = when (repeatMode) {
-                                    RepeatMode.ALL -> Pair(Icons.Default.Repeat, "All")
-                                    RepeatMode.ONE -> Pair(Icons.Default.RepeatOne, "One")
-                                    RepeatMode.SHUFFLE -> Pair(Icons.Default.Shuffle, "Shuffle")
-                                }
-                                val isModeActive = repeatMode != RepeatMode.ALL
-                                val modeTintColor = if (isModeActive) {
-                                    viewModel.primaryColor
-                                } else {
-                                    if (isDark) Color.White else Color(0xFF1C1C1E)
-                                }
-                                val modeBgColor = if (isModeActive) {
-                                    viewModel.primaryColor.copy(alpha = if (isDark) 0.22f else 0.14f)
-                                } else {
-                                    if (isDark) Color(0xFF262938).copy(alpha = 0.90f) else Color(0xFFF3F4F8)
-                                }
-                                val modeBorderColor = if (isModeActive) {
-                                    viewModel.primaryColor.copy(alpha = 0.80f)
-                                } else {
-                                    if (isDark) Color.White.copy(alpha = 0.18f) else Color(0xFFD6D8E1)
-                                }
+                            Icon(
+                                Icons.Default.SkipNext,
+                                contentDescription = "Next",
+                                tint = if (isDark) Color.White else Color(0xFF1C1C1E),
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
 
-                                Surface(
-                                    onClick = { AudioController.toggleRepeat(); viewModel.savePrefs() },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = modeBgColor,
-                                    border = BorderStroke(1.2.dp, modeBorderColor),
-                                    modifier = Modifier
-                                        .height(34.dp)
-                                        .widthIn(min = 76.dp)
-                                        .shadow(
-                                            elevation = 4.dp,
-                                            shape = RoundedCornerShape(16.dp),
-                                            ambientColor = if (isDark) Color.Black else Color(0x30000000),
-                                            spotColor = if (isDark) Color.Black else Color(0x40000000)
-                                        )
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxHeight()
-                                            .padding(horizontal = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = modeIcon,
-                                            contentDescription = "Repeat Mode: $modeLabel",
-                                            tint = modeTintColor,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = modeLabel,
-                                            color = modeTintColor,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-
+                        // Symmetrical Right section (Width 84.dp) to guarantee centered Play/Pause
+                        Box(
+                            modifier = Modifier.width(84.dp),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
                             IconButton(
-                                onClick = { AudioController.playPrevious() },
+                                onClick = { showSpeedSettings = true },
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.SkipPrevious,
-                                    contentDescription = "Previous",
+                                    Icons.Default.Apps,
+                                    contentDescription = "Speed",
                                     tint = if (isDark) Color.White else Color(0xFF1C1C1E),
-                                    modifier = Modifier.size(30.dp)
+                                    modifier = Modifier.size(24.dp)
                                 )
-                            }
-
-                            // Symmetrical spacer representing the 56.dp central Play/Pause area
-                            Spacer(modifier = Modifier.size(56.dp))
-
-                            IconButton(
-                                onClick = { AudioController.playNext() },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.SkipNext,
-                                    contentDescription = "Next",
-                                    tint = if (isDark) Color.White else Color(0xFF1C1C1E),
-                                    modifier = Modifier.size(30.dp)
-                                )
-                            }
-
-                            // Symmetrical Right section (Width 84.dp) to guarantee centered Play/Pause
-                            Box(
-                                modifier = Modifier.width(84.dp),
-                                contentAlignment = Alignment.CenterEnd
-                            ) {
-                                IconButton(
-                                    onClick = { showSpeedSettings = true },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Apps,
-                                        contentDescription = "Speed",
-                                        tint = if (isDark) Color.White else Color(0xFF1C1C1E),
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
                             }
                         }
                     }
@@ -5160,7 +4583,7 @@ fun BottomPlayer(
                             }
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        NexoSlider(
+                        Slider(
                             value = volume,
                             onValueChange = { AudioController.updateVolume(it); viewModel.savePrefs() },
                             modifier = Modifier.weight(1f),
@@ -5168,8 +4591,7 @@ fun BottomPlayer(
                                 thumbColor = viewModel.primaryColor,
                                 activeTrackColor = viewModel.primaryColor,
                                 inactiveTrackColor = if (isDark) Color.White.copy(alpha = 0.25f) else Color(0xFFD1D5DB)
-                            ),
-                            thumbColor = viewModel.primaryColor
+                            )
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(
@@ -5271,7 +4693,7 @@ fun EqualizerView(
                             .weight(1f)
                             .width(40.dp)
                     ) {
-                        NexoSlider(
+                        Slider(
                             value = levels[index],
                             onValueChange = { newValue ->
                                 val newLevels = levels.toMutableList()
@@ -5300,8 +4722,7 @@ fun EqualizerView(
                                 thumbColor = viewModel.primaryColor,
                                 activeTrackColor = viewModel.primaryColor,
                                 inactiveTrackColor = if (isDark) Color.White.copy(alpha = 0.25f) else Color(0xFFD1D5DB)
-                            ),
-                            thumbColor = viewModel.primaryColor
+                            )
                         )
                     }
                     
@@ -5345,7 +4766,6 @@ fun ButtonSelectionBubbleSegmentedControl(
     onTabSelected: (Int) -> Unit,
     primaryColor: Color,
     isDarkMode: Boolean,
-    theme: NexoTheme,
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -5380,8 +4800,8 @@ fun ButtonSelectionBubbleSegmentedControl(
 
         val bubbleOffset = tabWidth * currentPosition
 
-        val containerBg = theme.cardColor
-        val containerBorder = theme.cardBorderColor
+        val containerBg = if (isDarkMode) Color(0xFF1C1E29).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f)
+        val containerBorder = if (isDarkMode) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.95f)
 
         Surface(
             shape = RoundedCornerShape(16.dp),
