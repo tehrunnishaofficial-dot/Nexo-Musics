@@ -708,8 +708,8 @@ object AudioController {
         if (playlist != null) currentPlaylist = playlist
         currentSong.value = song
         mediaPlayer?.release()
-        mediaPlayer = MediaPlayer().apply {
-            try {
+        try {
+            mediaPlayer = MediaPlayer().apply {
                 setDataSource(appContext!!, Uri.parse(song.uriString))
                 prepare()
                 val trim = trimData[song.id]
@@ -721,9 +721,13 @@ object AudioController {
                     playbackParams = playbackParams.setSpeed(playbackSpeed.value).setPitch(playbackPitch.value)
                 }
                 setOnCompletionListener { playNext() }
-            } catch (e: Exception) {}
+            }
+            isPlaying.value = true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            isPlaying.value = false
+            mediaPlayer = null
         }
-        isPlaying.value = true
         updateNotification()
     }
 
@@ -1783,6 +1787,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
     var showEqualizer by remember { mutableStateOf(false) }
 
     val isPlaying by AudioController.isPlaying.collectAsState()
+    val currentSong by AudioController.currentSong.collectAsState()
 
     val rootBgBrush = when (currentThemeId) {
         "rose_blossom" -> if (viewModel.isDarkMode) RoseBlossomDarkBrush else RoseBlossomLightBrush
@@ -2007,7 +2012,15 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                                 }
                             }
                         },
-                        bottomBar = { BottomPlayer(viewModel, theme, surfaceColor, textColor) }
+                        bottomBar = {
+                            AnimatedVisibility(
+                                visible = currentSong != null,
+                                enter = slideInVertically { it } + fadeIn(),
+                                exit = slideOutVertically { it } + fadeOut()
+                            ) {
+                                BottomPlayer(viewModel, theme, surfaceColor, textColor)
+                            }
+                        }
                     ) { padding ->
                         Box(modifier = Modifier.padding(padding)) {
                             SongList(viewModel, viewModel.allSongs.filter { it.isFavorite }, surfaceColor, textColor)
@@ -2033,7 +2046,15 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                         modifier = Modifier.fillMaxSize(),
                         containerColor = Color.Transparent,
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                        bottomBar = { BottomPlayer(viewModel, theme, surfaceColor, textColor) }
+                        bottomBar = {
+                            AnimatedVisibility(
+                                visible = currentSong != null,
+                                enter = slideInVertically { it } + fadeIn(),
+                                exit = slideOutVertically { it } + fadeOut()
+                            ) {
+                                BottomPlayer(viewModel, theme, surfaceColor, textColor)
+                            }
+                        }
                     ) { innerPadding ->
                         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                             // Top Bar with Frosted Glass Container & Drop Shadow (User: "top bar shadow add karo")
@@ -3764,6 +3785,43 @@ private fun SongItemRow(
 }
 
 @Composable
+fun SleepTimerBadge(
+    minutesLeft: Int,
+    isDark: Boolean,
+    isFullScreen: Boolean = false,
+    onClick: () -> Unit = {}
+) {
+    if (minutesLeft <= 0) return
+    
+    val badgeColor = if (isFullScreen) Color.White.copy(alpha = 0.2f) else (if (isDark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.05f))
+    val textColor = if (isFullScreen) Color.White else (if (isDark) Color.White.copy(alpha = 0.8f) else Color.Black.copy(alpha = 0.7f))
+
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(badgeColor)
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            Icons.Default.Timer,
+            contentDescription = null,
+            tint = textColor,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = "${minutesLeft}m",
+            color = textColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
 fun PlayerProgressSlider(
     isDark: Boolean,
     primaryColor: Color,
@@ -4092,6 +4150,16 @@ fun FullScreenPlayer(
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center
                 )
+                
+                if (viewModel.sleepTimerLeft > 0) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SleepTimerBadge(
+                        minutesLeft = viewModel.sleepTimerLeft,
+                        isDark = viewModel.isDarkMode,
+                        isFullScreen = true
+                    )
+                }
+
                 if (playbackSpeed != 1.0f || playbackPitch != 1.0f) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
@@ -4417,6 +4485,37 @@ fun BottomPlayer(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    // Track Info & Sleep Timer
+                    currentSong?.let { song ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = song.title,
+                                    color = if (isDark) Color.White else Color(0xFF1C1C1E),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Playing • Nexo Audio",
+                                    color = if (isDark) Color.White.copy(alpha = 0.6f) else Color.Gray,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            
+                            SleepTimerBadge(
+                                minutesLeft = viewModel.sleepTimerLeft,
+                                isDark = isDark,
+                                isFullScreen = false
+                            )
+                        }
+                    }
+
                     // Progress Slider & Timers (Optimized recomposition)
                     PlayerProgressSlider(isDark = isDark, primaryColor = viewModel.primaryColor, isFullScreen = false)
 
@@ -4937,7 +5036,15 @@ fun FullScreenMoodDetail(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = { BottomPlayer(viewModel, theme, surfaceColor, textColor) }
+        bottomBar = {
+            AnimatedVisibility(
+                visible = AudioController.currentSong.collectAsState().value != null,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut()
+            ) {
+                BottomPlayer(viewModel, theme, surfaceColor, textColor)
+            }
+        }
     ) { innerPadding ->
         Column(
             modifier = Modifier
