@@ -15,6 +15,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
@@ -57,9 +59,16 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
+import android.media.audiofx.Equalizer
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.automirrored.filled.*
+import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.ui.composed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -133,7 +142,8 @@ data class SongEntity(
     val isPinned: Boolean = false,
     val trimStart: Int = 0,
     val trimEnd: Int = 0,
-    val isVideo: Boolean = false
+    val isVideo: Boolean = false,
+    val lyrics: String? = null
 )
 
 @Entity(tableName = "moods")
@@ -162,6 +172,12 @@ interface MusicDao {
     @Delete
     suspend fun deleteSong(song: SongEntity)
 
+    @Query("SELECT * FROM songs WHERE title = :title LIMIT 1")
+    suspend fun getSongByTitle(title: String): SongEntity?
+
+    @Query("SELECT * FROM songs WHERE title LIKE '%Pal Pal%'")
+    suspend fun getPalPalSongs(): List<SongEntity>
+
     @Query("SELECT * FROM moods")
     fun getAllMoods(): Flow<List<MoodEntity>>
 
@@ -184,7 +200,7 @@ interface MusicDao {
     fun getSongsForMood(moodId: Long): Flow<List<SongEntity>>
 }
 
-@Database(entities = [SongEntity::class, MoodEntity::class, MoodSongCrossRef::class], version = 1, exportSchema = false)
+@Database(entities = [SongEntity::class, MoodEntity::class, MoodSongCrossRef::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun musicDao(): MusicDao
 }
@@ -663,7 +679,10 @@ fun rememberRotatingAngle(isPlaying: Boolean, speedDegreesPerSec: Float = 45f): 
 // --- Global Audio Controller ---
 @SuppressLint("StaticFieldLeak")
 object AudioController {
-    var mediaPlayer: MediaPlayer? = null
+    var activePlayer: MediaPlayer? = null
+    var inactivePlayer: MediaPlayer? = null
+    var equalizer: Equalizer? = null
+    
     val isPlaying = MutableStateFlow(false)
     val currentSong = MutableStateFlow<SongEntity?>(null)
     val currentPosition = MutableStateFlow(0)
@@ -672,6 +691,8 @@ object AudioController {
     val playbackSpeed = MutableStateFlow(1.0f)
     val playbackPitch = MutableStateFlow(1.0f)
     val volume = MutableStateFlow(1.0f)
+    val crossfadeEnabled = MutableStateFlow(true)
+    val crossfadeDuration = 3000 // 3 seconds
     
     var currentPlaylist = listOf<SongEntity>()
     var trimData = mutableMapOf<Long, Pair<Int, Int>>()
@@ -682,15 +703,23 @@ object AudioController {
     init {
         scope.launch {
             while (true) {
-                if (isPlaying.value && mediaPlayer != null) {
+                if (isPlaying.value && activePlayer != null) {
                     try {
-                        val pos = mediaPlayer!!.currentPosition
+                        val pos = activePlayer!!.currentPosition
                         currentPosition.value = pos
+                        val dur = activePlayer!!.duration
+                        duration.value = dur
+
+                        // Crossfade logic: Trigger 3s before end
+                        if (crossfadeEnabled.value && dur > 0 && pos >= (dur - crossfadeDuration) && inactivePlayer == null) {
+                            playNext(isCrossfade = true)
+                        }
+
                         currentSong.value?.let { song ->
                             val trim = trimData[song.id]
                             if (trim != null) {
                                 if (trim.second > 0 && pos >= trim.second) playNext()
-                                else if (trim.first > 0 && pos < trim.first) mediaPlayer!!.seekTo(trim.first)
+                                else if (trim.first > 0 && pos < trim.first) activePlayer!!.seekTo(trim.first)
                             }
                         }
                     } catch (e: Exception) {}
@@ -701,47 +730,249 @@ object AudioController {
     }
 
     fun initContext(context: Context) {
-        if (appContext == null) appContext = context.applicationContext
+        if (appContext == null) {
+            appContext = context.applicationContext
+            try {
+                val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                if (am != null) {
+                    val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    val currVol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    if (currVol <= (maxVol * 0.2f)) {
+                        am.setStreamVolume(AudioManager.STREAM_MUSIC, maxVol, 0)
+                    }
+                }
+            } catch (e: Exception) { e.printStackTrace() }
+            initEqualizer()
+        }
     }
 
-    fun playSong(song: SongEntity, playlist: List<SongEntity>? = null) {
-        if (playlist != null) currentPlaylist = playlist
-        currentSong.value = song
-        mediaPlayer?.release()
+    private fun applyAudioAttributes(player: MediaPlayer) {
         try {
-            mediaPlayer = MediaPlayer().apply {
-                setDataSource(appContext!!, Uri.parse(song.uriString))
-                prepare()
-                val trim = trimData[song.id]
-                if (trim != null && trim.first > 0) seekTo(trim.first)
-                start()
-                this@AudioController.duration.value = this.duration
-                setVolume(volume.value, volume.value)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    playbackParams = playbackParams.setSpeed(playbackSpeed.value).setPitch(playbackPitch.value)
-                }
-                setOnCompletionListener { playNext() }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                player.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .build()
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                player.setAudioStreamType(AudioManager.STREAM_MUSIC)
             }
-            isPlaying.value = true
+        } catch (e: Exception) { e.printStackTrace() }
+    }
+
+    private fun initEqualizer() {
+        try {
+            equalizer = Equalizer(0, 0)
+            equalizer?.enabled = true
+        } catch (e: Exception) { e.printStackTrace() }
+    }
+
+    private fun getNextSong(): SongEntity? {
+        if (currentPlaylist.isEmpty()) return null
+        val currentIndex = currentPlaylist.indexOfFirst { it.id == currentSong.value?.id }
+        return when (repeatMode.value) {
+            RepeatMode.ONE -> currentSong.value
+            RepeatMode.SHUFFLE -> currentPlaylist.random()
+            RepeatMode.ALL -> if (currentIndex < currentPlaylist.size - 1 && currentIndex != -1) currentPlaylist[currentIndex + 1] else currentPlaylist.firstOrNull()
+        }
+    }
+
+    private fun preparePlayerForSong(player: MediaPlayer, song: SongEntity): Boolean {
+        return try {
+            applyAudioAttributes(player)
+            val isPalPal = song.title.trim().equals("Pal Pal", ignoreCase = true) ||
+                song.uriString.startsWith("android.resource://") ||
+                song.uriString.contains("raw/pal_pal") ||
+                song.uriString.contains("pal_pal", ignoreCase = true)
+            if (isPalPal && appContext != null) {
+                // Strategy 1: Local File Cache Extraction (100% reliable)
+                try {
+                    val cacheFile = java.io.File(appContext!!.cacheDir, "pal_pal_offline.mp3")
+                    if (!cacheFile.exists() || cacheFile.length() < 1000) {
+                        appContext!!.resources.openRawResource(R.raw.pal_pal).use { input ->
+                            cacheFile.outputStream().use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                    }
+                    if (cacheFile.exists() && cacheFile.length() > 1000) {
+                        player.reset()
+                        applyAudioAttributes(player)
+                        player.setDataSource(cacheFile.absolutePath)
+                        player.prepare()
+                        return true
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                // Strategy 2: AssetFileDescriptor
+                try {
+                    val afd = appContext?.resources?.openRawResourceFd(R.raw.pal_pal)
+                    if (afd != null) {
+                        try {
+                            player.reset()
+                            applyAudioAttributes(player)
+                            player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                            player.prepare()
+                            return true
+                        } finally {
+                            try { afd.close() } catch (_: Exception) {}
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                // Strategy 3: android.resource:// URI
+                try {
+                    player.reset()
+                    applyAudioAttributes(player)
+                    val resUri = Uri.parse("android.resource://${appContext!!.packageName}/${R.raw.pal_pal}")
+                    player.setDataSource(appContext!!, resUri)
+                    player.prepare()
+                    return true
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+            player.reset()
+            applyAudioAttributes(player)
+            player.setDataSource(appContext!!, Uri.parse(song.uriString))
+            player.prepare()
+            true
         } catch (e: Exception) {
             e.printStackTrace()
-            isPlaying.value = false
-            mediaPlayer = null
+            false
+        }
+    }
+
+    private fun safeStopRelease(mp: MediaPlayer?) {
+        if (mp == null) return
+        try {
+            if (mp.isPlaying) {
+                mp.pause()
+            }
+        } catch (_: Exception) {}
+        try {
+            mp.reset()
+        } catch (_: Exception) {}
+        try {
+            mp.release()
+        } catch (_: Exception) {}
+    }
+
+    fun playSong(song: SongEntity, playlist: List<SongEntity>? = null, isCrossfade: Boolean = false) {
+        if (playlist != null) currentPlaylist = playlist
+        if (volume.value <= 0.05f) {
+            volume.value = 1.0f
+        }
+        
+        if (isCrossfade && activePlayer != null && activePlayer?.isPlaying == true) {
+            val oldPlayer = activePlayer
+            val newPlayer = MediaPlayer()
+            val prepared = preparePlayerForSong(newPlayer, song)
+            if (!prepared) {
+                safeStopRelease(newPlayer)
+                return
+            }
+            try {
+                val trim = trimData[song.id]
+                if (trim != null && trim.first > 0) newPlayer.seekTo(trim.first)
+                
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    try {
+                        newPlayer.playbackParams = newPlayer.playbackParams.setSpeed(playbackSpeed.value).setPitch(playbackPitch.value)
+                    } catch (e: Exception) {}
+                }
+
+                newPlayer.setVolume(0f, 0f)
+                newPlayer.start()
+                inactivePlayer = newPlayer
+                
+                // Crossfade animation
+                scope.launch {
+                    val steps = 20
+                    val delayMs = (crossfadeDuration / steps).toLong()
+                    for (i in 1..steps) {
+                        val vol = i.toFloat() / steps
+                        try {
+                            oldPlayer?.setVolume((1f - vol) * volume.value, (1f - vol) * volume.value)
+                            newPlayer.setVolume(vol * volume.value, vol * volume.value)
+                        } catch (e: Exception) {}
+                        delay(delayMs)
+                    }
+                    safeStopRelease(oldPlayer)
+                    activePlayer = newPlayer
+                    inactivePlayer = null
+                    currentSong.value = song
+                    duration.value = activePlayer?.duration ?: 0
+                    
+                    activePlayer?.setOnCompletionListener {
+                        if (!crossfadeEnabled.value) playNext()
+                    }
+                    activePlayer?.setOnErrorListener { _, _, _ -> 
+                        playNext()
+                        true
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                safeStopRelease(newPlayer)
+            }
+        } else {
+            safeStopRelease(activePlayer)
+            val newPlayer = MediaPlayer()
+            val prepared = preparePlayerForSong(newPlayer, song)
+            if (!prepared) {
+                safeStopRelease(newPlayer)
+                return
+            }
+            try {
+                val trim = trimData[song.id]
+                if (trim != null && trim.first > 0) newPlayer.seekTo(trim.first)
+                
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    try {
+                        newPlayer.playbackParams = newPlayer.playbackParams.setSpeed(playbackSpeed.value).setPitch(playbackPitch.value)
+                    } catch (e: Exception) {}
+                }
+
+                newPlayer.setVolume(volume.value, volume.value)
+                newPlayer.start()
+                activePlayer = newPlayer
+                isPlaying.value = true
+                currentSong.value = song
+                duration.value = newPlayer.duration
+                
+                newPlayer.setOnCompletionListener {
+                    if (!crossfadeEnabled.value) playNext()
+                }
+                newPlayer.setOnErrorListener { _, _, _ ->
+                    isPlaying.value = false
+                    true
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                safeStopRelease(newPlayer)
+            }
         }
         updateNotification()
     }
 
     fun togglePlayPause() {
-        if (mediaPlayer == null && currentPlaylist.isNotEmpty()) {
+        if (activePlayer == null && currentPlaylist.isNotEmpty()) {
             playSong(currentPlaylist.first())
             return
         }
-        if (mediaPlayer?.isPlaying == true) mediaPlayer?.pause() else mediaPlayer?.start()
-        isPlaying.value = mediaPlayer?.isPlaying == true
+        if (activePlayer?.isPlaying == true) activePlayer?.pause() else activePlayer?.start()
+        isPlaying.value = activePlayer?.isPlaying == true
         updateNotification()
     }
 
-    fun playNext() {
+    fun playNext(isCrossfade: Boolean = false) {
         if (currentPlaylist.isEmpty()) return
         val currentIndex = currentPlaylist.indexOfFirst { it.id == currentSong.value?.id }
         val nextSong = when (repeatMode.value) {
@@ -749,7 +980,7 @@ object AudioController {
             RepeatMode.SHUFFLE -> currentPlaylist.random()
             RepeatMode.ALL -> if (currentIndex < currentPlaylist.size - 1 && currentIndex != -1) currentPlaylist[currentIndex + 1] else currentPlaylist.firstOrNull()
         }
-        nextSong?.let { playSong(it) }
+        nextSong?.let { playSong(it, isCrossfade = isCrossfade) }
     }
 
     fun playPrevious() {
@@ -760,23 +991,23 @@ object AudioController {
             RepeatMode.SHUFFLE -> currentPlaylist.random()
             RepeatMode.ALL -> if (currentIndex > 0) currentPlaylist[currentIndex - 1] else currentPlaylist.lastOrNull()
         }
-        prevSong?.let { playSong(it) }
+        prevSong?.let { playSong(it, isCrossfade = crossfadeEnabled.value) }
     }
 
     fun seekTo(position: Int) {
-        mediaPlayer?.seekTo(position)
+        activePlayer?.seekTo(position)
         currentPosition.value = position
     }
 
     fun forward15s() {
-        val player = mediaPlayer ?: return
+        val player = activePlayer ?: return
         val target = (player.currentPosition + 15000).coerceAtMost(player.duration)
         seekTo(target)
         updateNotification()
     }
 
     fun rewind15s() {
-        val player = mediaPlayer ?: return
+        val player = activePlayer ?: return
         val target = (player.currentPosition - 15000).coerceAtLeast(0)
         seekTo(target)
         updateNotification()
@@ -784,13 +1015,13 @@ object AudioController {
 
     fun updateVolume(vol: Float) {
         volume.value = vol
-        mediaPlayer?.setVolume(vol, vol)
+        activePlayer?.setVolume(vol, vol)
     }
 
     fun setSpeed(speed: Float) {
         playbackSpeed.value = speed
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            mediaPlayer?.let {
+            activePlayer?.let {
                 try { if (it.isPlaying) it.playbackParams = it.playbackParams.setSpeed(speed).setPitch(playbackPitch.value) } catch (e: Exception) {}
             }
         }
@@ -800,7 +1031,7 @@ object AudioController {
         playbackSpeed.value = speed
         playbackPitch.value = pitch
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            mediaPlayer?.let {
+            activePlayer?.let {
                 try { 
                     if (it.isPlaying) {
                         it.playbackParams = it.playbackParams.setSpeed(speed).setPitch(pitch)
@@ -1077,6 +1308,57 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         primaryColor = Color(colorInt)
 
         viewModelScope.launch {
+            val title = " Pal Pal "
+            val context = getApplication<Application>().applicationContext
+            val resUri = "android.resource://${context.packageName}/${R.raw.pal_pal}"
+            val palPalLyrics = """
+                [00:17.00] Pal pal jeena mohaal mera tere bina
+                [00:22.00] Yeh saare nashe bekaar teri aankhon ke siva
+                [00:27.00] Kar ni jaata main bhaar rehta tera intezaar
+                [00:32.00] Mere khwaabon mein aana karke solaah singhaar
+                [00:36.00] Main ab kyun hosh mein aata nahi
+                [00:39.00] Sukoon yeh dil kyun paata nahi
+                [00:41.00] Kyun todu khud se jo the waade ke ab yeh ishq nibhana nahi
+                [00:45.00] Main modu tumse jo yeh chehra dobaara nazar milana nahi
+                [00:50.00] Yeh duniya jaane mera dard tujhe yeh nazar kyun aata nahi
+                [00:54.00] Soniye yoon tera sharmana meri jaan na le le
+                [00:59.00] Kaan ke peeche zulf ko chupana meri jaan kya kehne
+                [01:04.00] Zaalima tauba tera nakhra uske waar kya kehne
+                [01:09.00] Thaam ke baithe dil ko ghayal kahin haar na baithein
+                [01:13.00] Teri nazrein mujhse kya kehti hain inme wafa behti hai
+                [01:18.00] Thodi thodi si raazi thodi si khafa rehti hain
+                [01:23.00] Log hain zaalim bade inme jafa dekhi hai
+                [01:28.00] Yeh duniya teri nahi maine tujhme haya dekhi hai
+                [01:32.00] Jeena mohaal mera tere bina yeh saare nashe bekaar teri aankhon ke siva
+                [01:41.00] Kar ni jaata main bhaar rehta tera intezaar
+                [01:46.00] Mere khwaabon mein aana karke solaah singhaar
+            """.trimIndent()
+
+            val existing = dao.getPalPalSongs()
+            if (existing.isEmpty()) {
+                dao.insertSong(SongEntity(
+                    title = title,
+                    uriString = resUri,
+                    isPinned = true,
+                    lyrics = palPalLyrics
+                ))
+            } else {
+                val first = existing.first()
+                dao.updateSong(first.copy(
+                    title = title,
+                    uriString = resUri,
+                    isPinned = true,
+                    lyrics = palPalLyrics
+                ))
+                if (existing.size > 1) {
+                    for (i in 1 until existing.size) {
+                        dao.deleteSong(existing[i])
+                    }
+                }
+            }
+        }
+
+        viewModelScope.launch {
             dao.getAllSongs().collect { songsList ->
                 allSongs = songsList
                 if (AudioController.currentPlaylist.isEmpty()) {
@@ -1181,8 +1463,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             dao.deleteSong(song)
             if (AudioController.currentSong.value?.id == song.id) {
-                AudioController.mediaPlayer?.release()
-                AudioController.mediaPlayer = null
+                AudioController.activePlayer?.release()
+                AudioController.activePlayer = null
                 AudioController.isPlaying.value = false
                 AudioController.currentSong.value = null
             }
@@ -1305,6 +1587,7 @@ fun formatTime(ms: Int): String {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AudioController.initContext(applicationContext)
         enableEdgeToEdge()
         setContent { MyApplicationTheme { NexoMusicApp() } }
     }
@@ -1540,7 +1823,7 @@ fun GlassGroupItem(
                 trailing()
             } else if (showChevron) {
                 Icon(
-                    imageVector = Icons.Default.ChevronRight,
+                    imageVector = Icons.Filled.ChevronRight,
                     contentDescription = null,
                     tint = subTextColor.copy(alpha = 0.6f),
                     modifier = Modifier.size(18.dp)
@@ -1992,7 +2275,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     GlassCircleButton(
-                                        icon = Icons.Default.ChevronLeft,
+                                        icon = Icons.Filled.ChevronLeft,
                                         contentDescription = "Back",
                                         onClick = { viewModel.showFavoritesPage = false },
                                         glassColor = if (viewModel.isDarkMode) Color(0xFF282B3A).copy(alpha = 0.85f) else Color(0xFFF3F4F8),
@@ -2109,7 +2392,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Icon(
-                                                    Icons.Default.Search,
+                                                    Icons.Filled.Search,
                                                     contentDescription = "Search",
                                                     tint = if (viewModel.isDarkMode) Color(0xFF989AA6) else Color(0xFF6C6C70),
                                                     modifier = Modifier.size(19.dp)
@@ -2138,7 +2421,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                                                 )
                                                 if (viewModel.searchQuery.isNotEmpty()) {
                                                     Icon(
-                                                        Icons.Default.Close,
+                                                        Icons.Filled.Close,
                                                         contentDescription = "Clear",
                                                         tint = if (viewModel.isDarkMode) Color(0xFF989AA6) else Color(0xFF6C6C70),
                                                         modifier = Modifier.size(18.dp).clickable { viewModel.searchQuery = "" }
@@ -2150,7 +2433,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                                         Spacer(modifier = Modifier.width(8.dp))
 
                                         GlassCircleButton(
-                                            icon = Icons.Default.Equalizer,
+                                            icon = Icons.Filled.Equalizer,
                                             contentDescription = "Equalizer",
                                             onClick = { showEqualizer = true },
                                             tint = textColor,
@@ -2164,7 +2447,7 @@ fun NexoMusicApp(viewModel: MusicViewModel = viewModel()) {
                                         Spacer(modifier = Modifier.width(8.dp))
 
                                         GlassCircleButton(
-                                            icon = Icons.Default.Settings,
+                                            icon = Icons.Filled.Settings,
                                             contentDescription = "Settings",
                                             onClick = { showGlobalSettings = true },
                                             tint = textColor,
@@ -2281,7 +2564,7 @@ fun FullScreenSettings(
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSelected) {
-                            Icon(Icons.Default.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -2477,12 +2760,12 @@ fun FullScreenSettings(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Mood, contentDescription = null, tint = viewModel.primaryColor, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.Mood, contentDescription = null, tint = viewModel.primaryColor, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(mood.name, color = if (isDark) Color.White else Color(0xFF1C1C1E), fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         }
                         IconButton(onClick = { viewModel.deleteMood(mood) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFFF3B30), modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = Color(0xFFFF3B30), modifier = Modifier.size(20.dp))
                         }
                     }
                     HorizontalDivider(color = Color.LightGray.copy(alpha = 0.3f), thickness = 0.6.dp)
@@ -2525,7 +2808,7 @@ fun FullScreenSettings(
                     ) {
                         Text(name, color = if (isDark) Color.White else Color(0xFF1C1C1E), fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
                         if (isSelected) {
-                            Icon(Icons.Default.Check, contentDescription = "Selected", tint = viewModel.primaryColor)
+                            Icon(Icons.Filled.Check, contentDescription = "Selected", tint = viewModel.primaryColor)
                         }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
@@ -2556,7 +2839,7 @@ fun FullScreenSettings(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 GlassCircleButton(
-                    icon = Icons.Default.ChevronLeft,
+                    icon = Icons.Filled.ChevronLeft,
                     contentDescription = "Back",
                     onClick = onClose,
                     glassColor = if (isDark) Color(0xFF242735).copy(alpha = 0.7f) else Color.White.copy(alpha = 0.75f),
@@ -2607,7 +2890,7 @@ fun FullScreenSettings(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Default.MusicNote,
+                            Icons.Filled.MusicNote,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(30.dp)
@@ -2647,7 +2930,7 @@ fun FullScreenSettings(
             GlassGroupCard(isDark = isDark, themeId = themeId) {
                 GlassGroupItem(
                     title = "App Theme",
-                    icon = Icons.Default.AutoAwesome,
+                    icon = Icons.Filled.AutoAwesome,
                     badgeColor = Color(0xFF007AFF),
                     isDark = isDark,
                     valueText = activeTheme.name,
@@ -2658,7 +2941,7 @@ fun FullScreenSettings(
 
                 GlassGroupItem(
                     title = "Accent Color",
-                    icon = Icons.Default.Palette,
+                    icon = Icons.Filled.Palette,
                     badgeColor = Color(0xFFFF2D55),
                     isDark = isDark,
                     valueText = "Customize",
@@ -2668,7 +2951,7 @@ fun FullScreenSettings(
 
                 GlassGroupItem(
                     title = "Dark Mode",
-                    icon = Icons.Default.DarkMode,
+                    icon = Icons.Filled.DarkMode,
                     badgeColor = Color(0xFF5856D6),
                     isDark = isDark,
                     showChevron = false,
@@ -2700,7 +2983,7 @@ fun FullScreenSettings(
             GlassGroupCard(isDark = isDark, themeId = themeId) {
                 GlassGroupItem(
                     title = "Equalizer",
-                    icon = Icons.Default.Equalizer,
+                    icon = Icons.Filled.Equalizer,
                     badgeColor = Color(0xFFAF52DE),
                     isDark = isDark,
                     valueText = "5-Band & Bass",
@@ -2710,7 +2993,7 @@ fun FullScreenSettings(
 
                 GlassGroupItem(
                     title = "Sleep Timer",
-                    icon = Icons.Default.Bedtime,
+                    icon = Icons.Filled.Bedtime,
                     badgeColor = Color(0xFFFF9500),
                     isDark = isDark,
                     valueText = if (viewModel.sleepTimerLeft > 0) "${viewModel.sleepTimerLeft}m" else "Off",
@@ -2720,7 +3003,7 @@ fun FullScreenSettings(
 
                 GlassGroupItem(
                     title = "Playback Speed",
-                    icon = Icons.Default.Speed,
+                    icon = Icons.Filled.Speed,
                     badgeColor = Color(0xFF34C759),
                     isDark = isDark,
                     valueText = "${String.format("%.1fx", playbackSpeed)}",
@@ -2730,7 +3013,7 @@ fun FullScreenSettings(
 
                 GlassGroupItem(
                     title = "Volume Step Tuning",
-                    icon = Icons.Default.VolumeUp,
+                    icon = Icons.Filled.VolumeUp,
                     badgeColor = Color(0xFF30B0C7),
                     isDark = isDark,
                     valueText = "${(viewModel.volumeStep * 100).toInt()}%",
@@ -2753,7 +3036,7 @@ fun FullScreenSettings(
             GlassGroupCard(isDark = isDark, themeId = themeId) {
                 GlassGroupItem(
                     title = "Mood Playlists",
-                    icon = Icons.Default.Mood,
+                    icon = Icons.Filled.Mood,
                     badgeColor = Color(0xFFFFCC00),
                     isDark = isDark,
                     valueText = "${viewModel.moods.size} Moods",
@@ -2763,7 +3046,7 @@ fun FullScreenSettings(
 
                 GlassGroupItem(
                     title = "Auto-Sync Music",
-                    icon = Icons.Default.Sync,
+                    icon = Icons.Filled.Sync,
                     badgeColor = Color(0xFF34C759),
                     isDark = isDark,
                     valueText = "Sync Now",
@@ -2773,7 +3056,7 @@ fun FullScreenSettings(
 
                 GlassGroupItem(
                     title = "Favorite Songs",
-                    icon = Icons.Default.Favorite,
+                    icon = Icons.Filled.Favorite,
                     badgeColor = Color(0xFFFF3B30),
                     isDark = isDark,
                     valueText = "${viewModel.allSongs.count { it.isFavorite }} Tracks",
@@ -2796,7 +3079,7 @@ fun FullScreenSettings(
             GlassGroupCard(isDark = isDark, themeId = themeId) {
                 GlassGroupItem(
                     title = "App Version",
-                    icon = Icons.Default.Info,
+                    icon = Icons.Filled.Info,
                     badgeColor = Color(0xFF5856D6),
                     isDark = isDark,
                     valueText = "1.0.0 (Build 1)",
@@ -2806,7 +3089,7 @@ fun FullScreenSettings(
 
                 GlassGroupItem(
                     title = "Library Size",
-                    icon = Icons.Default.LibraryMusic,
+                    icon = Icons.Filled.LibraryMusic,
                     badgeColor = Color(0xFF8E8E93),
                     isDark = isDark,
                     valueText = "${viewModel.allSongs.size} Songs",
@@ -2852,7 +3135,7 @@ fun LibraryView(
             // Add Music button placed in center (IMG_1189)
             GlassPillButton(
                 text = "Add Music",
-                icon = Icons.Default.Add,
+                icon = Icons.Filled.Add,
                 onClick = { addMusicLauncher.launch("audio/*") },
                 textColor = if (viewModel.isDarkMode) Color.White else Color(0xFF1C1C1E),
                 glassColor = if (viewModel.isDarkMode) Color(0xFF282B3A).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.90f),
@@ -2863,7 +3146,7 @@ fun LibraryView(
 
             // Sync button pinned at far right (IMG_1189)
             GlassCircleButton(
-                icon = Icons.Default.Sync,
+                icon = Icons.Filled.Sync,
                 contentDescription = "Sync",
                 onClick = requestSync,
                 modifier = Modifier
@@ -2936,7 +3219,7 @@ fun LibraryView(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                Icons.Default.Sync,
+                                Icons.Filled.Sync,
                                 contentDescription = null,
                                 tint = viewModel.primaryColor,
                                 modifier = Modifier
@@ -2966,7 +3249,7 @@ fun LibraryView(
                             modifier = Modifier.shadow(elevation = 4.dp, shape = RoundedCornerShape(24.dp)),
                             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
                         ) {
-                            Icon(Icons.Default.Sync, contentDescription = null, tint = Color.White)
+                            Icon(Icons.Filled.Sync, contentDescription = null, tint = Color.White)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Sync Music Now", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         }
@@ -3313,7 +3596,7 @@ fun ConvertView(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Default.VideoLibrary,
+                        Icons.Filled.VideoLibrary,
                         contentDescription = null,
                         tint = viewModel.primaryColor,
                         modifier = Modifier.size(32.dp)
@@ -3342,11 +3625,166 @@ fun ConvertView(
                     modifier = Modifier.shadow(elevation = 4.dp, shape = RoundedCornerShape(24.dp)),
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Choose Video File", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun EqualizerView(
+    viewModel: MusicViewModel,
+    theme: NexoTheme,
+    surfaceColor: Color,
+    textColor: Color,
+    onClose: (() -> Unit)? = null
+) {
+    val eq = AudioController.equalizer
+    val numBands = eq?.numberOfBands?.toInt() ?: 10
+    val bands = (0 until numBands).map { i -> 
+        val freq = eq?.getCenterFreq(i.toShort()) ?: ((i + 1) * 1000)
+        if (freq < 1000) "${freq}Hz" else "${freq / 1000}kHz"
+    }
+    
+    val minLevel = eq?.bandLevelRange?.get(0)?.toFloat() ?: -1500f
+    val maxLevel = eq?.bandLevelRange?.get(1)?.toFloat() ?: 1500f
+
+    val isDark = viewModel.isDarkMode
+    val eqTextColor = if (isDark) Color.White else Color(0xFF1C1C1E)
+    val eqSubTextColor = if (isDark) Color(0xFF989AA6) else Color(0xFF6C6C70)
+    
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "10-Band Equalizer",
+                color = eqTextColor,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold
+            )
+            if (onClose != null) {
+                IconButton(onClick = onClose) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Close",
+                        tint = eqTextColor
+                    )
+                }
+            }
+        }
+        Text(
+            "Fine-tune audio frequencies",
+            color = eqSubTextColor,
+            fontSize = 13.sp,
+            modifier = Modifier.align(Alignment.Start)
+        )
+        
+        Spacer(modifier = Modifier.height(32.dp))
+        
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().height(280.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items(numBands) { index ->
+                var level by remember { mutableFloatStateOf(eq?.getBandLevel(index.toShort())?.toFloat() ?: 0f) }
+                
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(50.dp)
+                ) {
+                    Text(
+                        "${(level / 100).toInt()}dB",
+                        color = eqTextColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    
+                    Box(
+                        modifier = Modifier
+                            .height(180.dp)
+                            .width(40.dp)
+                    ) {
+                        Slider(
+                            value = level,
+                            onValueChange = { newValue ->
+                                level = newValue
+                                eq?.setBandLevel(index.toShort(), newValue.toInt().toShort())
+                            },
+                            valueRange = minLevel..maxLevel,
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    rotationZ = -90f
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                                }
+                                .layout { measurable, constraints ->
+                                    val placeable = measurable.measure(
+                                        androidx.compose.ui.unit.Constraints(
+                                            minWidth = 180.dp.roundToPx(),
+                                            maxWidth = 180.dp.roundToPx(),
+                                            minHeight = constraints.minWidth,
+                                            maxHeight = constraints.maxWidth,
+                                        )
+                                    )
+                                    layout(placeable.height, placeable.width) {
+                                        placeable.place(-placeable.width, 0)
+                                    }
+                                },
+                            colors = SliderDefaults.colors(
+                                thumbColor = viewModel.primaryColor,
+                                activeTrackColor = viewModel.primaryColor,
+                                inactiveTrackColor = if (isDark) Color.White.copy(alpha = 0.2f) else Color(0xFFD1D5DB)
+                            )
+                        )
+                    }
+                    
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        bands[index],
+                        color = eqSubTextColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+        
+        Spacer(modifier = Modifier.height(24.dp))
+        
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            GlassPillButton(
+                text = "Flat",
+                onClick = {
+                    (0 until numBands).forEach { i -> eq?.setBandLevel(i.toShort(), 0) }
+                },
+                glassColor = if (isDark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.05f),
+                textColor = eqTextColor,
+                borderColor = Color.Transparent
+            )
+            GlassPillButton(
+                text = "Reset",
+                onClick = {
+                    (0 until numBands).forEach { i -> eq?.setBandLevel(i.toShort(), 0) }
+                },
+                glassColor = if (isDark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.05f),
+                textColor = eqTextColor,
+                borderColor = Color.Transparent
+            )
         }
     }
 }
@@ -3431,7 +3869,7 @@ fun SongList(
                                     .background(viewModel.primaryColor),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Mood, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Filled.Mood, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                             }
                             Spacer(modifier = Modifier.width(14.dp))
                             Text(
@@ -3441,7 +3879,7 @@ fun SongList(
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.weight(1f)
                             )
-                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(18.dp))
                         }
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 64.dp),
@@ -3463,7 +3901,7 @@ fun SongList(
                             .background(viewModel.primaryColor),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                        Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
                     }
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -3589,11 +4027,14 @@ fun SongList(
                 val isSelected = currentSong?.id == song.id
                 val isThisPlaying = isSelected && isPlaying
 
+                val isPalPal = song.title.trim() == "Pal Pal"
+
                 SongItemRow(
                     song = song,
                     index = index,
                     isSelected = isSelected,
                     isThisPlaying = isThisPlaying,
+                    isPremium = isPalPal,
                     primaryColor = viewModel.primaryColor,
                     isDark = isDark,
                     themeId = viewModel.currentThemeId,
@@ -3613,6 +4054,7 @@ private fun SongItemRow(
     index: Int,
     isSelected: Boolean,
     isThisPlaying: Boolean,
+    isPremium: Boolean = false,
     primaryColor: Color,
     isDark: Boolean,
     themeId: String,
@@ -3626,12 +4068,17 @@ private fun SongItemRow(
 
     // Frosted Glass Card Styling (IMG_1189, IMG_1190)
     val cardShape = remember { RoundedCornerShape(18.dp) }
-    val cardBg by remember(isSelected, isDark, themeId, primaryColor) {
+    
+    val premiumBorderColor = Color(0xFFFFD700)
+    
+    val cardBg by remember(isSelected, isDark, themeId, primaryColor, isPremium) {
         derivedStateOf {
             if (isSelected) {
                 primaryColor.copy(alpha = if (isDark) 0.22f else 0.14f)
             } else {
-                if (isDark) {
+                if (isPremium) {
+                    if (isDark) Color(0xFF2C2514).copy(alpha = 0.85f) else Color(0xFFFFF8E1).copy(alpha = 0.90f)
+                } else if (isDark) {
                     when (themeId) {
                         "ios_vision" -> Color(0xFF1C1C1E).copy(alpha = 0.40f)
                         "rose_blossom" -> Color(0xFF2E151A).copy(alpha = 0.80f)
@@ -3651,12 +4098,14 @@ private fun SongItemRow(
             }
         }
     }
-    val cardBorderColor by remember(isSelected, isDark, themeId, primaryColor) {
+    val cardBorderColor by remember(isSelected, isDark, themeId, primaryColor, isPremium) {
         derivedStateOf {
             if (isSelected) {
                 primaryColor.copy(alpha = 0.65f)
             } else {
-                if (isDark) {
+                if (isPremium) {
+                    premiumBorderColor.copy(alpha = 0.5f)
+                } else if (isDark) {
                     when (themeId) {
                         "ios_vision" -> Color.White.copy(alpha = 0.20f)
                         "rose_blossom" -> Color(0xFFFF2D55).copy(alpha = 0.20f)
@@ -3682,14 +4131,15 @@ private fun SongItemRow(
             .fillMaxWidth()
             .padding(vertical = 5.dp)
             .shadow(
-                elevation = if (isSelected) 4.dp else 2.dp,
+                elevation = if (isSelected || isPremium) 6.dp else 2.dp,
                 shape = cardShape,
-                ambientColor = if (isDark) Color.Black else Color(0x18000000),
-                spotColor = if (isDark) Color.Black else Color(0x25000000)
+                ambientColor = if (isPremium) Color(0xFFFFD700) else (if (isDark) Color.Black else Color(0x18000000)),
+                spotColor = if (isPremium) Color(0xFFFFD700) else (if (isDark) Color.Black else Color(0x25000000))
             )
             .clip(cardShape)
             .background(cardBg)
-            .border(1.2.dp, cardBorderColor, cardShape)
+            .then(if (isPremium) Modifier.goldenShine() else Modifier)
+            .border(if (isPremium) 1.8.dp else 1.2.dp, if (isPremium) premiumBorderColor else cardBorderColor, cardShape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -3721,7 +4171,7 @@ private fun SongItemRow(
                     contentAlignment = Alignment.Center
                 ) {
                     if (song.isPinned) {
-                        Icon(Icons.Default.PushPin, contentDescription = null, tint = badgeText, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.PushPin, contentDescription = null, tint = badgeText, modifier = Modifier.size(16.dp))
                     } else {
                         Text(
                             text = displayNum,
@@ -3772,7 +4222,7 @@ private fun SongItemRow(
 
         // 3-dots Glass Options Button
         GlassCircleButton(
-            icon = Icons.Default.MoreVert,
+            icon = Icons.Filled.MoreVert,
             contentDescription = "Options",
             onClick = onOptionsClick,
             size = 32.dp,
@@ -3806,7 +4256,7 @@ fun SleepTimerBadge(
         horizontalArrangement = Arrangement.Center
     ) {
         Icon(
-            Icons.Default.Timer,
+            Icons.Filled.Timer,
             contentDescription = null,
             tint = textColor,
             modifier = Modifier.size(14.dp)
@@ -3818,6 +4268,108 @@ fun SleepTimerBadge(
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold
         )
+    }
+}
+
+@Composable
+fun LyricsView(
+    viewModel: MusicViewModel,
+    song: SongEntity,
+    currentPosition: Int,
+    onClose: () -> Unit
+) {
+    val isDark = viewModel.isDarkMode
+    val textColor = if (isDark) Color.White else Color(0xFF1C1C1E)
+    
+    // Mock lyrics for demonstration if empty
+    val rawLyrics = song.lyrics ?: """
+        [00:00.00] Nexo Music - High Fidelity Audio
+        [00:05.00] Enjoy the seamless glass experience
+        [00:10.00] Optimized for performance and style
+        [00:15.00] Smart auto-scrolling lyrics
+        [00:20.00] Connected to your local library
+        [00:25.00] Perfect sound with 10-band EQ
+        [00:30.00] Keep the rhythm flowing
+        [00:35.00] Nexo Audio - Your Sound, Your Way
+        [00:40.00] Feel the beat, see the words
+        [00:45.00] Crystal clear quality
+        [00:50.00] End of the preview
+    """.trimIndent()
+
+    val parsedLyrics = remember(rawLyrics) {
+        rawLyrics.lines().mapNotNull { line ->
+            val match = Regex("""\[(\d{2}):(\d{2})\.(\d{2})\](.*)""").find(line)
+            if (match != null) {
+                val min = match.groupValues[1].toInt()
+                val sec = match.groupValues[2].toInt()
+                val ms = match.groupValues[3].toInt() * 10
+                val time = (min * 60 + sec) * 1000 + ms
+                val text = match.groupValues[4].trim()
+                time to text
+            } else null
+        }
+    }
+
+    val activeIndex by remember(currentPosition) {
+        derivedStateOf {
+            val idx = parsedLyrics.indexOfLast { it.first <= currentPosition }
+            if (idx == -1) 0 else idx
+        }
+    }
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(activeIndex) {
+        if (parsedLyrics.isNotEmpty()) {
+            listState.animateScrollToItem(max(0, activeIndex - 3))
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Lyrics", color = textColor, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            IconButton(onClick = onClose) {
+                Icon(Icons.Filled.Close, contentDescription = "Close", tint = textColor)
+            }
+        }
+        
+        Spacer(modifier = Modifier.height(20.dp))
+        
+        if (parsedLyrics.isEmpty()) {
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Text("No lyrics available for this track", color = textColor.copy(alpha = 0.6f))
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(vertical = 100.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                itemsIndexed(parsedLyrics) { index, (time, text) ->
+                    val isActive = index == activeIndex
+                    Text(
+                        text = text,
+                        color = if (isActive) viewModel.primaryColor else textColor.copy(alpha = 0.4f),
+                        fontSize = if (isActive) 24.sp else 18.sp,
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp)
+                            .animateContentSize()
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -3862,6 +4414,65 @@ fun PlayerProgressSlider(
 }
 
 @Composable
+fun Modifier.goldenShine(
+    durationMillis: Int = 2500
+): Modifier = composed {
+    val transition = rememberInfiniteTransition(label = "golden_shine")
+    val translateAnim by transition.animateFloat(
+        initialValue = -1200f,
+        targetValue = 1400f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis, easing = LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart
+        ),
+        label = "golden_shine_offset"
+    )
+    
+    val pulseAnim by transition.animateFloat(
+        initialValue = 0.99f,
+        targetValue = 1.01f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1500, easing = FastOutSlowInEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "golden_pulse"
+    )
+
+    val goldColor = Color(0xFFFFD700)
+    val lightGold = Color(0xFFFFFACD)
+
+    val shineBrush = Brush.linearGradient(
+        colors = listOf(
+            goldColor.copy(alpha = 0.0f),
+            goldColor.copy(alpha = 0.4f),
+            lightGold.copy(alpha = 0.8f),
+            goldColor.copy(alpha = 0.4f),
+            goldColor.copy(alpha = 0.0f),
+        ),
+        start = Offset(translateAnim, translateAnim),
+        end = Offset(translateAnim + 500f, translateAnim + 500f)
+    )
+
+    this.graphicsLayer {
+        scaleX = pulseAnim
+        scaleY = pulseAnim
+    }.drawBehind {
+        drawRoundRect(
+            brush = shineBrush,
+            size = size,
+            cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx())
+        )
+        // Static golden glow border
+        drawRoundRect(
+            color = goldColor.copy(alpha = 0.15f),
+            size = size,
+            cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
+            style = Stroke(width = 4.dp.toPx())
+        )
+    }
+}
+
+@Composable
 fun FullScreenPlayer(
     viewModel: MusicViewModel,
     theme: NexoTheme,
@@ -3874,6 +4485,7 @@ fun FullScreenPlayer(
     val localRotatingAngle = rememberRotatingAngle(isPlaying = isPlaying, speedDegreesPerSec = 40f)
     val currentSong by AudioController.currentSong.collectAsState()
     val duration by AudioController.duration.collectAsState()
+    val currentPosition by AudioController.currentPosition.collectAsState()
     val repeatMode by AudioController.repeatMode.collectAsState()
     val volume by AudioController.volume.collectAsState()
     val playbackSpeed by AudioController.playbackSpeed.collectAsState()
@@ -3884,6 +4496,9 @@ fun FullScreenPlayer(
     var showVolumeSettings by remember { mutableStateOf(false) }
     var showTrimSettings by remember { mutableStateOf(false) }
     var showSpeedSettings by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
+    var showEqualizerDialog by remember { mutableStateOf(false) }
+    
     val dialogTextColor by remember(theme.isGradient, viewModel.isDarkMode) {
         derivedStateOf { if (theme.isGradient) Color.White else (if (viewModel.isDarkMode) TextLight else TextDark) }
     }
@@ -4103,7 +4718,7 @@ fun FullScreenPlayer(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Default.MusicNote,
+                            Icons.Filled.MusicNote,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(44.dp)
@@ -4134,23 +4749,48 @@ fun FullScreenPlayer(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
             ) {
-                Text(
-                    text = currentSong?.title ?: "No Song Selected",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Nexo Audio Player",
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center
-                )
+                if (showLyrics && currentSong != null) {
+                    Box(modifier = Modifier.height(300.dp)) {
+                        LyricsView(
+                            viewModel = viewModel,
+                            song = currentSong!!,
+                            currentPosition = currentPosition,
+                            onClose = { showLyrics = false }
+                        )
+                    }
+                } else {
+                    Text(
+                        text = currentSong?.title ?: "No Song Selected",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Nexo Audio Player",
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
                 
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { showLyrics = !showLyrics }) {
+                        Icon(Icons.Filled.Lyrics, contentDescription = "Lyrics", tint = if (showLyrics) viewModel.primaryColor else Color.White)
+                    }
+                    Spacer(modifier = Modifier.width(16.dp))
+                    IconButton(onClick = { showEqualizerDialog = true }) {
+                        Icon(Icons.Filled.GraphicEq, contentDescription = "Equalizer", tint = Color.White)
+                    }
+                }
+
                 if (viewModel.sleepTimerLeft > 0) {
                     Spacer(modifier = Modifier.height(8.dp))
                     SleepTimerBadge(
@@ -4201,6 +4841,7 @@ fun FullScreenPlayer(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
+                // ... rest of playback controls ...
                 val isFullModeActive = repeatMode != RepeatMode.ALL
                 Box(
                     modifier = Modifier
@@ -4226,9 +4867,9 @@ fun FullScreenPlayer(
                 ) {
                     Icon(
                         imageVector = when (repeatMode) {
-                            RepeatMode.ALL -> Icons.Default.Repeat
-                            RepeatMode.ONE -> Icons.Default.RepeatOne
-                            RepeatMode.SHUFFLE -> Icons.Default.Shuffle
+                            RepeatMode.ALL -> Icons.Filled.Repeat
+                            RepeatMode.ONE -> Icons.Filled.RepeatOne
+                            RepeatMode.SHUFFLE -> Icons.Filled.Shuffle
                         },
                         contentDescription = "Repeat: ${repeatMode.name}",
                         tint = if (isFullModeActive) viewModel.primaryColor else Color.White,
@@ -4238,7 +4879,7 @@ fun FullScreenPlayer(
 
                 IconButton(onClick = { AudioController.playPrevious() }) {
                     Icon(
-                        Icons.Default.SkipPrevious,
+                        Icons.Filled.SkipPrevious,
                         contentDescription = "Previous",
                         tint = Color.White,
                         modifier = Modifier.size(38.dp)
@@ -4260,7 +4901,7 @@ fun FullScreenPlayer(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = "Play/Pause",
                         tint = Color.White,
                         modifier = Modifier.size(38.dp)
@@ -4269,7 +4910,7 @@ fun FullScreenPlayer(
 
                 IconButton(onClick = { AudioController.playNext() }) {
                     Icon(
-                        Icons.Default.SkipNext,
+                        Icons.Filled.SkipNext,
                         contentDescription = "Next",
                         tint = Color.White,
                         modifier = Modifier.size(38.dp)
@@ -4309,14 +4950,14 @@ fun FullScreenPlayer(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        Icons.Default.ContentCut,
+                        Icons.Filled.ContentCut,
                         contentDescription = "Trim",
                         tint = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(20.dp).clickable { showTrimSettings = true }
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Icon(
-                        Icons.Default.Remove,
+                        Icons.Filled.Remove,
                         contentDescription = "Volume Down",
                         tint = Color.White,
                         modifier = Modifier.size(18.dp).clickable {
@@ -4337,7 +4978,7 @@ fun FullScreenPlayer(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Icon(
-                        Icons.Default.Add,
+                        Icons.Filled.Add,
                         contentDescription = "Volume Up",
                         tint = Color.White,
                         modifier = Modifier.size(18.dp).clickable {
@@ -4479,46 +5120,12 @@ fun BottomPlayer(
                     .fillMaxWidth()
                     .background(playerBg)
                     .navigationBarsPadding()
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Track Info & Sleep Timer
-                    currentSong?.let { song ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = song.title,
-                                    color = if (isDark) Color.White else Color(0xFF1C1C1E),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "Playing • Nexo Audio",
-                                    color = if (isDark) Color.White.copy(alpha = 0.6f) else Color.Gray,
-                                    fontSize = 11.sp
-                                )
-                            }
-                            
-                            SleepTimerBadge(
-                                minutesLeft = viewModel.sleepTimerLeft,
-                                isDark = isDark,
-                                isFullScreen = false
-                            )
-                        }
-                    }
-
-                    // Progress Slider & Timers (Optimized recomposition)
-                    PlayerProgressSlider(isDark = isDark, primaryColor = viewModel.primaryColor, isFullScreen = false)
-
                     // Playback Buttons with shadows and high contrast
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -4531,11 +5138,13 @@ fun BottomPlayer(
                             contentAlignment = Alignment.CenterStart
                         ) {
                             // One, Shuffle, All Repeat Mode Button with polished UI and drop shadow
-                            val (modeIcon, modeLabel) = when (repeatMode) {
-                                RepeatMode.ALL -> Pair(Icons.Default.Repeat, "All")
-                                RepeatMode.ONE -> Pair(Icons.Default.RepeatOne, "One")
-                                RepeatMode.SHUFFLE -> Pair(Icons.Default.Shuffle, "Shuffle")
+                            val pair = when (repeatMode) {
+                                RepeatMode.ALL -> Pair(Icons.Filled.Repeat, "All")
+                                RepeatMode.ONE -> Pair(Icons.Filled.RepeatOne, "One")
+                                RepeatMode.SHUFFLE -> Pair(Icons.Filled.Shuffle, "Shuffle")
                             }
+                            val modeIcon = pair.first
+                            val modeLabel = pair.second
                             val isModeActive = repeatMode != RepeatMode.ALL
                             val modeTintColor = if (isModeActive) {
                                 viewModel.primaryColor
@@ -4597,7 +5206,7 @@ fun BottomPlayer(
                             modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
-                                Icons.Default.SkipPrevious,
+                                Icons.Filled.SkipPrevious,
                                 contentDescription = "Previous",
                                 tint = if (isDark) Color.White else Color(0xFF1C1C1E),
                                 modifier = Modifier.size(30.dp)
@@ -4621,7 +5230,7 @@ fun BottomPlayer(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                 contentDescription = "Play/Pause",
                                 tint = Color.White,
                                 modifier = Modifier.size(32.dp)
@@ -4633,7 +5242,7 @@ fun BottomPlayer(
                             modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
-                                Icons.Default.SkipNext,
+                                Icons.Filled.SkipNext,
                                 contentDescription = "Next",
                                 tint = if (isDark) Color.White else Color(0xFF1C1C1E),
                                 modifier = Modifier.size(30.dp)
@@ -4650,7 +5259,7 @@ fun BottomPlayer(
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.Apps,
+                                    Icons.Filled.Apps,
                                     contentDescription = "Speed",
                                     tint = if (isDark) Color.White else Color(0xFF1C1C1E),
                                     modifier = Modifier.size(24.dp)
@@ -4664,14 +5273,14 @@ fun BottomPlayer(
                     // Volume Controls with high contrast and smooth slider
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            Icons.Default.Settings,
+                            Icons.Filled.Settings,
                             contentDescription = "Settings",
                             tint = if (isDark) Color(0xFF989AA6) else Color(0xFF6C6C70),
                             modifier = Modifier.size(20.dp).clickable { showVolumeSettings = true }
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Icon(
-                            Icons.Default.Remove,
+                            Icons.Filled.Remove,
                             contentDescription = "Volume Down",
                             tint = viewModel.primaryColor,
                             modifier = Modifier.size(20.dp).clickable {
@@ -4692,7 +5301,7 @@ fun BottomPlayer(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(
-                            Icons.Default.Add,
+                            Icons.Filled.Add,
                             contentDescription = "Volume Up",
                             tint = viewModel.primaryColor,
                             modifier = Modifier.size(20.dp).clickable {
@@ -4712,146 +5321,6 @@ fun BottomPlayer(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun EqualizerView(
-    viewModel: MusicViewModel,
-    theme: NexoTheme,
-    surfaceColor: Color,
-    textColor: Color,
-    onClose: (() -> Unit)? = null
-) {
-    val bands = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz")
-    val defaultLevels = listOf(0.2f, 0.5f, 0.4f, 0.7f, 0.6f)
-    var levels by remember { mutableStateOf(defaultLevels) }
-    val isDark = viewModel.isDarkMode
-    val eqTextColor = if (isDark) Color.White else Color(0xFF1C1C1E)
-    val eqSubTextColor = if (isDark) Color(0xFF989AA6) else Color(0xFF6C6C70)
-    
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "Equalizer",
-                color = eqTextColor,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold
-            )
-            if (onClose != null) {
-                IconButton(onClick = onClose) {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = "Close",
-                        tint = eqTextColor
-                    )
-                }
-            }
-        }
-        Text(
-            "Adjust frequencies for the perfect sound",
-            color = eqSubTextColor,
-            fontSize = 13.sp,
-            modifier = Modifier.align(Alignment.Start)
-        )
-        
-        Spacer(modifier = Modifier.height(48.dp))
-        
-        Row(
-            modifier = Modifier.fillMaxWidth().height(250.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            bands.forEachIndexed { index, bandName ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        "${(levels[index] * 100).toInt()}%",
-                        color = eqTextColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .width(40.dp)
-                    ) {
-                        Slider(
-                            value = levels[index],
-                            onValueChange = { newValue ->
-                                val newLevels = levels.toMutableList()
-                                newLevels[index] = newValue
-                                levels = newLevels
-                            },
-                            modifier = Modifier
-                                .graphicsLayer {
-                                    rotationZ = -90f
-                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-                                }
-                                .layout { measurable, constraints ->
-                                    val placeable = measurable.measure(
-                                        androidx.compose.ui.unit.Constraints(
-                                            minWidth = constraints.minHeight,
-                                            maxWidth = constraints.maxHeight,
-                                            minHeight = constraints.minWidth,
-                                            maxHeight = constraints.maxWidth,
-                                        )
-                                    )
-                                    layout(placeable.height, placeable.width) {
-                                        placeable.place(-placeable.width, 0)
-                                    }
-                                },
-                            colors = SliderDefaults.colors(
-                                thumbColor = viewModel.primaryColor,
-                                activeTrackColor = viewModel.primaryColor,
-                                inactiveTrackColor = if (isDark) Color.White.copy(alpha = 0.25f) else Color(0xFFD1D5DB)
-                            )
-                        )
-                    }
-                    
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        bandName,
-                        color = eqSubTextColor,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-        }
-        
-        Spacer(modifier = Modifier.height(48.dp))
-        
-        Button(
-            onClick = { levels = defaultLevels },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (isDark) Color(0xFF282B3A) else Color(0xFFE5E7EB),
-                contentColor = eqTextColor
-            ),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier
-                .bounceClick()
-                .shadow(2.dp, RoundedCornerShape(20.dp))
-                .border(
-                    1.dp,
-                    if (isDark) Color.White.copy(alpha = 0.15f) else Color.White,
-                    RoundedCornerShape(20.dp)
-                )
-        ) {
-            Text("Reset to Default", modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
     }
 }
@@ -5073,7 +5542,7 @@ fun FullScreenMoodDetail(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     GlassCircleButton(
-                        icon = Icons.Default.ChevronLeft,
+                        icon = Icons.Filled.ChevronLeft,
                         contentDescription = "Back",
                         onClick = onClose,
                         glassColor = if (isDark) Color(0xFF282B3A).copy(alpha = 0.85f) else Color(0xFFF3F4F8),
