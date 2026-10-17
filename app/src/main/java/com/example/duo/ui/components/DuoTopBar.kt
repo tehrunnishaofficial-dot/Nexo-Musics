@@ -25,6 +25,7 @@ import com.example.bounceClick
 import com.example.duo.model.DuoView
 import com.example.duo.model.NotesPanel
 import com.example.duo.ui.theme.DuoTheme
+import com.example.duo.util.SoundManager
 
 @Composable
 fun DuoTopBar(
@@ -54,7 +55,10 @@ fun DuoTopBar(
                 .clip(RoundedCornerShape(16.dp))
                 .background(colors.surface)
                 .border(1.dp, colors.strokeStrong, RoundedCornerShape(16.dp))
-                .bounceClick(onLeftClick),
+                .bounceClick {
+                    SoundManager.playTap()
+                    onLeftClick()
+                },
             contentAlignment = Alignment.Center
         ) {
             if (inEditor) {
@@ -89,7 +93,10 @@ fun DuoTopBar(
                     color = if (inEditor && isStarred) colors.amber.copy(alpha = 0.5f) else colors.strokeStrong,
                     shape = RoundedCornerShape(16.dp)
                 )
-                .bounceClick(onRightClick),
+                .bounceClick {
+                    if (inEditor) SoundManager.playCheck() else SoundManager.playTap()
+                    onRightClick()
+                },
             contentAlignment = Alignment.Center
         ) {
             when {

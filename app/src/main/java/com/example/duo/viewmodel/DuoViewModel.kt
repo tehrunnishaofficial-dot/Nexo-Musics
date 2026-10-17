@@ -14,6 +14,7 @@ import com.example.duo.model.DuoView
 import com.example.duo.model.NoteEntity
 import com.example.duo.model.NotesPanel
 import com.example.duo.util.MathEvaluator
+import com.example.duo.util.SoundManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -51,6 +52,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
     val thousandsSeparator = MutableStateFlow(prefs.getBoolean("thousands_separator", true))
     val decimalPlaces = MutableStateFlow(prefs.getString("decimal_places", "auto") ?: "auto")
     val hapticFeedback = MutableStateFlow(prefs.getBoolean("haptic_feedback", true))
+    val soundEffectsEnabled = MutableStateFlow(prefs.getBoolean("sound_effects", true))
     val sortMode = MutableStateFlow(prefs.getString("sort_mode", "pinned") ?: "pinned")
 
     // --- Sheets & Popups ---
@@ -88,6 +90,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
+        SoundManager.setSoundEnabled(soundEffectsEnabled.value)
         seedInitialNotesIfNeeded()
     }
 
@@ -100,7 +103,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
                     NoteEntity(
                         id = "welcome_1",
                         title = "Welcome to Duo",
-                        body = "This is your Notes app — inside the same app as the Calculator.\n\n• Tap + to write a new note\n• Tap any note to edit it\n• The bottom dock keeps working smoothly\n• Star a note to pin it to the top\n• Switch between Dark Mode and Light Mode in Settings!\n\nEverything saves automatically.",
+                        body = "[x] 1 leter oil\n[x] 2 kg potato\n[ ] 5 kg tomato\n[ ] pubg\n[ ] free fire\n[ ] bgmi",
                         isStarred = true,
                         colorIndex = 0,
                         updatedAt = System.currentTimeMillis() - 3600000
@@ -149,6 +152,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
     // ==========================================
     fun onNumber(n: String) {
         triggerHaptic()
+        SoundManager.playTap()
         if (isResultEquals.value) {
             calculatorExpression.value = ""
             isResultEquals.value = false
@@ -160,6 +164,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onDot() {
         triggerHaptic()
+        SoundManager.playTap()
         if (isResultEquals.value) {
             calculatorExpression.value = ""
             isResultEquals.value = false
@@ -175,6 +180,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onOperator(op: String) {
         triggerHaptic()
+        SoundManager.playTap()
         isResultEquals.value = false
         val current = calculatorExpression.value
         if (current.isEmpty()) {
@@ -199,6 +205,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onParenthesis() {
         triggerHaptic()
+        SoundManager.playTap()
         isResultEquals.value = false
         val current = calculatorExpression.value
         val lastChar = current.lastOrNull()
@@ -218,6 +225,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onNegate() {
         triggerHaptic()
+        SoundManager.playTap()
         isResultEquals.value = false
         val current = calculatorExpression.value
         if (current.isEmpty()) {
@@ -241,6 +249,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onBackspace() {
         triggerHaptic()
+        SoundManager.playDelete()
         isResultEquals.value = false
         val current = calculatorExpression.value
         if (current.isNotEmpty()) {
@@ -254,6 +263,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onClear() {
         triggerHaptic()
+        SoundManager.playDelete()
         calculatorExpression.value = ""
         liveResult.value = ""
         isResultEquals.value = false
@@ -263,6 +273,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onEquals() {
         triggerHaptic()
+        SoundManager.playEquals()
         val expr = calculatorExpression.value.trim()
         if (expr.isEmpty()) return
 
@@ -319,6 +330,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadHistoryEntry(entry: CalcHistoryEntity) {
+        SoundManager.playTap()
         calculatorExpression.value = entry.result.replace(",", "")
         liveResult.value = entry.result
         isResultEquals.value = true
@@ -330,6 +342,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearAllHistory() {
+        SoundManager.playDelete()
         viewModelScope.launch {
             dao.deleteAllHistory()
             showToast("History cleared")
@@ -340,6 +353,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
     // NOTES ACTIONS
     // ==========================================
     fun createNewNote() {
+        SoundManager.playAdd()
         val newId = "note_${UUID.randomUUID()}"
         val newNote = NoteEntity(
             id = newId,
@@ -358,12 +372,14 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openNote(note: NoteEntity) {
+        SoundManager.playTap()
         editingNoteId.value = note.id
         notesPanel.value = NotesPanel.EDITOR
         saveSessionState()
     }
 
     fun closeEditor() {
+        SoundManager.playTap()
         notesPanel.value = NotesPanel.LIST
         editingNoteId.value = null
         saveSessionState()
@@ -388,6 +404,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleStarCurrentNote() {
         val note = activeNote.value ?: return
         val newStar = !note.isStarred
+        SoundManager.playCheck()
         viewModelScope.launch {
             dao.insertOrUpdateNote(
                 note.copy(
@@ -401,6 +418,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteCurrentNote() {
         val currentId = editingNoteId.value ?: return
+        SoundManager.playDelete()
         viewModelScope.launch {
             dao.deleteNoteById(currentId)
             closeEditor()
@@ -409,6 +427,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteAllNotes() {
+        SoundManager.playDelete()
         viewModelScope.launch {
             dao.deleteAllNotes()
             closeEditor()
@@ -417,6 +436,7 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setSortMode(mode: String) {
+        SoundManager.playTap()
         sortMode.value = mode
         prefs.edit().putString("sort_mode", mode).apply()
         isSortMenuOpen.value = false
@@ -427,24 +447,28 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
     // SETTINGS ACTIONS
     // ==========================================
     fun toggleLightMode(enabled: Boolean) {
+        SoundManager.playTap()
         isLightMode.value = enabled
         prefs.edit().putBoolean("is_light_mode", enabled).apply()
         showToast(if (enabled) "Light mode enabled" else "Dark mode enabled")
     }
 
     fun setAccent(accent: String) {
+        SoundManager.playTap()
         accentChoice.value = accent
         prefs.edit().putString("accent_choice", accent).apply()
         showToast("Accent updated")
     }
 
     fun toggleThousands(enabled: Boolean) {
+        SoundManager.playTap()
         thousandsSeparator.value = enabled
         prefs.edit().putBoolean("thousands_separator", enabled).apply()
         updateLivePreview()
     }
 
     fun setDecimalPlaces(places: String) {
+        SoundManager.playTap()
         decimalPlaces.value = places
         prefs.edit().putString("decimal_places", places).apply()
         updateLivePreview()
@@ -456,6 +480,14 @@ class DuoViewModel(application: Application) : AndroidViewModel(application) {
         prefs.edit().putBoolean("haptic_feedback", enabled).apply()
         if (enabled) triggerHaptic()
         showToast(if (enabled) "Haptics on" else "Haptics off")
+    }
+
+    fun toggleSound(enabled: Boolean) {
+        soundEffectsEnabled.value = enabled
+        prefs.edit().putBoolean("sound_effects", enabled).apply()
+        SoundManager.setSoundEnabled(enabled)
+        if (enabled) SoundManager.playCheck()
+        showToast(if (enabled) "Sound effects on" else "Sound effects off")
     }
 
     // ==========================================

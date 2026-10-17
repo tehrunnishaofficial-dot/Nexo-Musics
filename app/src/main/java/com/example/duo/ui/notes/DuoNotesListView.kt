@@ -378,8 +378,15 @@ fun NoteCard(
                 // Body preview (2 lines clamp)
                 if (note.body.isNotBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
+                    val cleanPreview = remember(note.body) {
+                        note.body
+                            .replace("[x] ", "✓ ")
+                            .replace("[X] ", "✓ ")
+                            .replace("[ ] ", "○ ")
+                            .replace("\n", "  ·  ")
+                    }
                     Text(
-                        text = note.body.replace("\n", " "),
+                        text = cleanPreview,
                         color = colors.textDim,
                         fontSize = 13.sp,
                         lineHeight = 18.sp,

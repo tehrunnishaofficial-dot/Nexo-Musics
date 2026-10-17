@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import com.example.duo.util.SoundManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,7 +92,10 @@ fun DuoDock(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { onTabSelected(DuoView.CALCULATOR) },
+                            ) {
+                                SoundManager.playTap()
+                                onTabSelected(DuoView.CALCULATOR)
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Row(
@@ -124,7 +128,10 @@ fun DuoDock(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { onTabSelected(DuoView.NOTES) },
+                            ) {
+                                SoundManager.playTap()
+                                onTabSelected(DuoView.NOTES)
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Row(

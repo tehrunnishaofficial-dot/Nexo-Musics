@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/duo_app_icon_1792233430872"
+        android:drawable="@drawable/duo_hybrid_logo_1792236433610"
         android:gravity="center" />
 </layer-list>

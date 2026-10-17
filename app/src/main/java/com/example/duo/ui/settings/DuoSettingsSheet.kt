@@ -231,6 +231,15 @@ fun DuoSettingsSheet(
                 onCheckedChange = { viewModel.toggleThousands(it) }
             )
 
+            val soundEffects by viewModel.soundEffectsEnabled.collectAsState()
+
+            SettingsSwitchRow(
+                title = "Sound effects",
+                subtitle = "Play audio on tap, delete, checklist tick & calculations",
+                checked = soundEffects,
+                onCheckedChange = { viewModel.toggleSound(it) }
+            )
+
             SettingsSwitchRow(
                 title = "Haptic feedback",
                 subtitle = "Vibrate on button taps",
